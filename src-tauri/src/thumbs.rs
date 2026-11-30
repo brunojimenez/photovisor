@@ -262,3 +262,10 @@ pub fn from_cache(path: &Path, edge: u32) -> Option<Vec<u8>> {
     let bytes = shell_bitmap(path, edge, true)?;
     if bytes.is_empty() { None } else { Some(bytes) }
 }
+
+/// Le pide a Windows que genere la miniatura si no la tiene en caché (la misma que ve el Explorador).
+/// Sirve para los videos: Windows saca un cuadro con sus propios decodificadores, sin FFmpeg.
+pub fn from_shell(path: &Path, edge: u32) -> Option<Vec<u8>> {
+    let bytes = shell_bitmap(path, edge, false)?;
+    if bytes.is_empty() { None } else { Some(bytes) }
+}

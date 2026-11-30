@@ -277,7 +277,7 @@ export default function App() {
   }
 
   function requestThumb(entry: Entry, edge: number) {
-    if (entry.kind !== "image") return;
+    if (!isMedia(entry)) return;
     const base = `${entry.path}|${entry.modifiedMs}`;
     if (!thumbs.current[`${base}|fast`] && !queuedFast.current.has(base)) {
       queuedFast.current.add(base);
@@ -2500,7 +2500,7 @@ function Thumb(props: {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || props.entry.kind !== "image") return;
+    if (!el || !isMedia(props.entry)) return;
     const observer = new IntersectionObserver((items) => {
       if (items.some((item) => item.isIntersecting)) props.requestThumb(props.entry, props.edge);
     });

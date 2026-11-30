@@ -453,7 +453,11 @@ pub(crate) fn open_oriented(path: &Path) -> Result<DynamicImage, String> {
 }
 
 pub fn thumbnail(path: &Path, max_edge: u32, sharp: bool, cache_dir: Option<&Path>) -> Result<String, String> {
-    if kind_of(path) != Some("image") {
+    let kind = kind_of(path);
+    if kind == Some("video") {
+        return video_thumbnail(path, max_edge, sharp, cache_dir);
+    }
+    if kind != Some("image") {
         return Err("no es una imagen".into());
     }
     let edge = max_edge.clamp(64, 1024);
@@ -485,6 +489,28 @@ pub fn thumbnail(path: &Path, max_edge: u32, sharp: bool, cache_dir: Option<&Pat
             ExtendedColorType::Rgb8,
         )
         .map_err(|e| e.to_string())?;
+    if let Some(dir) = cache_dir {
+        crate::thumbs::store_jpeg(dir, path, mtime, edge, &bytes);
+    }
+    Ok(STANDARD.encode(bytes))
+}
+
+/// Miniatura de un video: la de Windows. La rápida solo mira la caché; la nítida se la pide generar
+/// (puede tardar con videos grandes) y la guarda en nuestra caché para no volver a pedirla.
+fn video_thumbnail(path: &Path, max_edge: u32, sharp: bool, cache_dir: Option<&Path>) -> Result<String, String> {
+    let edge = max_edge.clamp(64, 1024);
+    if !sharp {
+        return crate::thumbs::from_cache(path, edge)
+            .map(|bytes| STANDARD.encode(bytes))
+            .ok_or_else(|| "sin miniatura de Windows".into());
+    }
+    let mtime = fs::metadata(path).ok().map(|meta| modified_ms(&meta)).unwrap_or(0);
+    if let Some(dir) = cache_dir {
+        if let Some(bytes) = crate::thumbs::cached_jpeg(dir, path, mtime, edge) {
+            return Ok(STANDARD.encode(bytes));
+        }
+    }
+    let bytes = crate::thumbs::from_shell(path, edge).ok_or("Windows no pudo sacar un cuadro del video")?;
     if let Some(dir) = cache_dir {
         crate::thumbs::store_jpeg(dir, path, mtime, edge, &bytes);
     }
@@ -1396,5 +1422,38 @@ mod paste_any_tests {
         assert_eq!(report.done.len(), 1, "{:?}", report.errors);
         assert!(root.join("B/notas.txt").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod video_thumb_tests {
+    use super::*;
+
+    #[test]
+    fn un_mp4_roto_da_error_y_no_revienta() {
+        let dir = std::env::temp_dir().join(format!("pv_video_roto_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roto.mp4");
+        fs::write(&path, b"esto no es un video").unwrap();
+        assert!(thumbnail(&path, 256, true, None).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Necesita un video real: `$env:PV_VIDEO_MUESTRA="C:\ruta\video.mp4"; cargo test -- --ignored video_real`
+    #[test]
+    #[ignore]
+    fn video_real_da_una_miniatura_jpeg() {
+        let path = std::path::PathBuf::from(std::env::var("PV_VIDEO_MUESTRA").expect("falta PV_VIDEO_MUESTRA"));
+        let cache = std::env::temp_dir().join(format!("pv_video_cache_{}", std::process::id()));
+        let b64 = thumbnail(&path, 256, true, Some(&cache)).expect("miniatura nítida");
+        let bytes = STANDARD.decode(b64).unwrap();
+        assert_eq!(&bytes[..2], &[0xFF, 0xD8], "es JPEG");
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert!(img.width() > 16 && img.height() > 16);
+        assert!(thumbnail(&path, 256, false, None).is_ok(), "después de generarla, la rápida la encuentra en la caché de Windows");
+        if let Ok(out) = std::env::var("PV_VIDEO_SALIDA") {
+            fs::write(out, &bytes).unwrap();
+        }
+        let _ = fs::remove_dir_all(&cache);
     }
 }
