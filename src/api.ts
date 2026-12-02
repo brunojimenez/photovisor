@@ -139,6 +139,118 @@ export function thumbnail(path: string, maxEdge: number, kind: "fast" | "sharp")
   return invoke<string>("thumbnail", { path, maxEdge, kind });
 }
 
+export type VideoTools = { ffmpeg: string; ffprobe: string; version: string; h264: string };
+export type VideoProbe = {
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  hasAudio: boolean;
+  /** WebView2 no lo reproduce (MKV, AVI, HEVC…): hay que preparar una copia de vista previa. */
+  needsPreview: boolean;
+};
+/** `speed`: velocidad propia del trozo (cámara lenta); sin valor usa la general. */
+export type VideoSegment = { start: number; end: number; name?: string | null; speed?: number | null };
+/** `copy`: sin recodificar (instantáneo, corta en keyframe). `x`: MP4 H.264 (corte exacto). `gif`: GIF animado. `audio`: solo el audio en MP3. */
+export type VideoMode = "copy" | "x" | "gif" | "audio";
+/** Texto que aparece entre `start` y `end` (segundos del original): PNG del tamaño del cuadro recortado y girado. */
+export type VideoTimedText = { png: string; start: number; end: number };
+/** Rectángulo normalizado (0–1) respecto del cuadro tal como se ve. */
+export type VideoRect = { x: number; y: number; w: number; h: number };
+/** Zona tapada: `shape` rectángulo u óvalo; `soft` es el borde, de 0 (duro) a 100 (muy suave). */
+export type VideoZone = VideoRect & { kind: "blur" | "pixel"; strength: number; shape: "rect" | "ellipse"; soft: number };
+export type VideoEdit = {
+  mute: boolean;
+  /** Grados a la derecha: 0, 90, 180 o 270. */
+  rotate: number;
+  flipH: boolean;
+  flipV: boolean;
+  speed: number;
+  fadeIn: number;
+  fadeOut: number;
+  crop: VideoRect | null;
+  zones: VideoZone[];
+  /** PNG transparente en base64, del tamaño del cuadro recortado y girado. */
+  watermark: string | null;
+  /** LUT 3D en texto `.cube`. */
+  lut: string | null;
+  /** Ruta de un `.srt`. */
+  subtitles: string | null;
+  /** 1 = igual; de 0 a 3. */
+  volume: number;
+  normalize: boolean;
+  texts: VideoTimedText[];
+  /** 0 = no; 1–100 = cuánto se suaviza el movimiento de la cámara. */
+  stabilize: number;
+  /** Cámara lenta con cuadros intermedios inventados (lento de guardar). */
+  smoothSlow: boolean;
+};
+export type VideoExportOptions = {
+  mode: VideoMode;
+  join: boolean;
+  edit: VideoEdit;
+  /** Lado largo máximo del MP4 (por omisión 1920). */
+  maxSide?: number | null;
+  /** Peso objetivo por archivo (o del unido), en MB. */
+  targetMb?: number | null;
+  /** Calidad sin peso objetivo (CRF; menos = mejor). */
+  crf?: number | null;
+};
+export type VideoSuggestions = { scenes: number[]; silences: [number, number][] };
+export type VideoTaskProgress = { path: string; fraction: number };
+export type VideoProgress = { path: string; index: number; total: number; fraction: number };
+
+/** Dónde está FFmpeg y con qué encoder se exporta. Falla con un mensaje si no está instalado. */
+export function videoTools() {
+  return invoke<VideoTools>("video_tools");
+}
+
+export function videoProbe(path: string) {
+  return invoke<VideoProbe>("video_probe", { path });
+}
+
+/** Exporta los trozos junto al video (uno por archivo o unidos). El avance llega por el evento `video-export-progress`. */
+export function videoExport(path: string, segments: VideoSegment[], options: VideoExportOptions, outDir: string | null = null) {
+  return invoke<string[]>("video_export", { path, segments, options, outDir });
+}
+
+export function videoCancel() {
+  return invoke<void>("video_cancel");
+}
+
+/** Cambios de escena y silencios del video entero. El avance llega por `video-suggest-progress`. */
+export function videoSuggest(path: string, threshold: number) {
+  return invoke<VideoSuggestions>("video_suggest", { path, threshold });
+}
+
+/** Prepara (o reusa) la copia de vista previa; devuelve su nombre. Avance por `video-preview-progress`. */
+export function videoPreview(path: string) {
+  return invoke<string>("video_preview", { path });
+}
+
+export function videoPreviewUrl(name: string) {
+  return `http://photo.localhost/__vista__/${name}`;
+}
+
+/** Guarda el cuadro del instante `time` como JPG junto al video, con los efectos de cuadro. Devuelve la ruta. */
+export function videoFrame(path: string, time: number, edit: VideoEdit) {
+  return invoke<string>("video_frame", { path, time, edit });
+}
+
+/** Tira de cuadros (JPG en base64) para la línea de tiempo. */
+export function videoStrip(path: string, count: number, height: number) {
+  return invoke<string>("video_strip", { path, count, height });
+}
+
+export function videoMarksLoad(path: string) {
+  return invoke<{ data: string; stale: boolean } | null>("video_marks_load", { path });
+}
+
+/** Guarda trozos y ajustes del video en el catálogo; vacío los borra. */
+export function videoMarksSave(path: string, data: string) {
+  return invoke<void>("video_marks_save", { path, data });
+}
+
 export function fileInfo(path: string) {
   return invoke<FileInfo>("file_info", { path });
 }

@@ -107,7 +107,7 @@ fn skip_name(name: &str) -> bool {
         || name.eq_ignore_ascii_case("desktop.ini")
 }
 
-fn modified_ms(meta: &fs::Metadata) -> u64 {
+pub(crate) fn modified_ms(meta: &fs::Metadata) -> u64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
@@ -853,7 +853,7 @@ fn unique_dir_name(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
     first
 }
 
-fn unique_name(dir: &Path, file_name: &std::ffi::OsStr, copy_suffix: bool) -> PathBuf {
+pub(crate) fn unique_name(dir: &Path, file_name: &std::ffi::OsStr, copy_suffix: bool) -> PathBuf {
     let path = Path::new(file_name);
     let stem = path.file_stem().and_then(|value| value.to_str()).unwrap_or("archivo");
     let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("");
@@ -1443,7 +1443,9 @@ mod video_thumb_tests {
     #[test]
     #[ignore]
     fn video_real_da_una_miniatura_jpeg() {
-        let path = std::path::PathBuf::from(std::env::var("PV_VIDEO_MUESTRA").expect("falta PV_VIDEO_MUESTRA"));
+        // Como en la app: la ruta pasa por canonicalize y queda «\\?\C:\…».
+        let path = fs::canonicalize(std::env::var("PV_VIDEO_MUESTRA").expect("falta PV_VIDEO_MUESTRA")).unwrap();
+        assert!(path.to_string_lossy().starts_with(r"\\?\"));
         let cache = std::env::temp_dir().join(format!("pv_video_cache_{}", std::process::id()));
         let b64 = thumbnail(&path, 256, true, Some(&cache)).expect("miniatura nítida");
         let bytes = STANDARD.decode(b64).unwrap();

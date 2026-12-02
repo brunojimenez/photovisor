@@ -4,6 +4,7 @@ mod config;
 mod extras;
 mod files;
 mod thumbs;
+mod video;
 mod watch;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -292,6 +293,174 @@ async fn thumbnail(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn video_tools() -> Result<video::Tools, String> {
+    tauri::async_runtime::spawn_blocking(video::tools)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VideoProgress {
+    path: String,
+    index: usize,
+    total: usize,
+    fraction: f64,
+}
+
+#[tauri::command]
+async fn video_probe(state: tauri::State<'_, AppState>, path: String) -> Result<video::Probe, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = files::ensure_inside(&root, Path::new(&path))?;
+        video::probe(&video::tools()?, &file)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Exporta los trozos marcados de un video: uno por archivo o unidos. Van junto al original, o a
+/// `out_dir` si se eligió «Guardar como». Avisa el avance con el evento `video-export-progress`.
+#[tauri::command]
+async fn video_export(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    path: String,
+    segments: Vec<video::Segment>,
+    options: video::ExportOptions,
+    out_dir: Option<String>,
+) -> Result<Vec<String>, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = files::ensure_inside(&root, Path::new(&path))?;
+        let dir = match out_dir {
+            Some(chosen) => {
+                let chosen = PathBuf::from(chosen);
+                if !chosen.is_dir() {
+                    return Err("la carpeta de destino no existe".into());
+                }
+                chosen
+            }
+            None => file.parent().ok_or("el video no tiene carpeta")?.to_path_buf(),
+        };
+        let tools = video::tools()?;
+        let total = segments.len();
+        let done = video::export(&tools, &file, &segments, &options, &dir, |index, fraction| {
+            let event = VideoProgress { path: path.clone(), index, total, fraction };
+            let _ = app.emit("video-export-progress", event);
+        })?;
+        Ok(done.iter().map(|out| out.to_string_lossy().to_string()).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn video_cancel() {
+    video::cancel();
+}
+
+#[derive(Clone, serde::Serialize)]
+struct VideoTaskProgress {
+    path: String,
+    fraction: f64,
+}
+
+/// Cambios de escena y silencios del video entero. Avisa con `video-suggest-progress`.
+#[tauri::command]
+async fn video_suggest(app: tauri::AppHandle, state: tauri::State<'_, AppState>, path: String, threshold: f64) -> Result<video::Suggestions, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = files::ensure_inside(&root, Path::new(&path))?;
+        video::suggest(&video::tools()?, &file, threshold, |fraction| {
+            let _ = app.emit("video-suggest-progress", VideoTaskProgress { path: path.clone(), fraction });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn preview_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("previews").join("video"))
+}
+
+/// Prepara (o reusa) la copia de vista previa de un video que WebView2 no reproduce. Devuelve el
+/// nombre que se pide como `photo.localhost/__vista__/<nombre>`. Avisa con `video-preview-progress`.
+#[tauri::command]
+async fn video_preview(app: tauri::AppHandle, state: tauri::State<'_, AppState>, path: String) -> Result<String, String> {
+    let root = root_of(&state)?;
+    let dir = preview_dir(&app).ok_or("no hay carpeta de caché")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = files::ensure_inside(&root, Path::new(&path))?;
+        let mtime = std::fs::metadata(&file).map(|meta| files::modified_ms(&meta)).unwrap_or(0);
+        video::make_preview(&video::tools()?, &file, mtime, &dir, |fraction| {
+            let _ = app.emit("video-preview-progress", VideoTaskProgress { path: path.clone(), fraction });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Guarda el cuadro del instante `time` como JPG junto al video, con los efectos de cuadro.
+#[tauri::command]
+async fn video_frame(state: tauri::State<'_, AppState>, path: String, time: f64, edit: video::Edit) -> Result<String, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = files::ensure_inside(&root, Path::new(&path))?;
+        let dir = file.parent().ok_or("el video no tiene carpeta")?.to_path_buf();
+        let out = video::save_frame(&video::tools()?, &file, time, &edit, &dir)?;
+        Ok(out.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Tira de cuadros (JPG en base64) para la línea de tiempo, guardada en la caché de previews.
+#[tauri::command]
+async fn video_strip(app: tauri::AppHandle, state: tauri::State<'_, AppState>, path: String, count: u32, height: u32) -> Result<String, String> {
+    let root = root_of(&state)?;
+    let cache = app.path().app_config_dir().ok().map(|dir| dir.join("previews"));
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = files::ensure_inside(&root, Path::new(&path))?;
+        let mtime = std::fs::metadata(&file).map(|meta| files::modified_ms(&meta)).unwrap_or(0);
+        // La clave de caché lleva la cantidad y el alto para no chocar con las miniaturas.
+        let key = 100_000 + count * 1000 + height;
+        if let Some(bytes) = cache.as_deref().and_then(|dir| thumbs::cached_jpeg(dir, &file, mtime, key)) {
+            return Ok(STANDARD.encode(bytes));
+        }
+        let bytes = video::strip(&video::tools()?, &file, count, height)?;
+        if let Some(dir) = cache.as_deref() {
+            thumbs::store_jpeg(dir, &file, mtime, key, &bytes);
+        }
+        Ok(STANDARD.encode(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VideoMarks {
+    data: String,
+    /// El video cambió desde que se guardaron las marcas.
+    stale: bool,
+}
+
+#[tauri::command]
+fn video_marks_load(catalog: tauri::State<Catalog>, path: String) -> Option<VideoMarks> {
+    let (mtime, data) = catalog.video_marks(&path)?;
+    let now = std::fs::metadata(&path).map(|meta| files::modified_ms(&meta)).unwrap_or(0);
+    Some(VideoMarks { data, stale: now != mtime })
+}
+
+/// Guarda los trozos y ajustes de un video (JSON de la interfaz); vacío los borra.
+#[tauri::command]
+fn video_marks_save(catalog: tauri::State<Catalog>, path: String, data: String) -> Result<(), String> {
+    let mtime = std::fs::metadata(&path).map(|meta| files::modified_ms(&meta)).map_err(|e| e.to_string())?;
+    catalog.set_video_marks(&path, mtime, &data)
 }
 
 #[tauri::command]
@@ -613,7 +782,8 @@ fn photo_protocol(
 ) -> http::Response<Vec<u8>> {
     let state = ctx.app_handle().state::<AppState>();
     let root = state.root.lock().ok().and_then(|guard| guard.clone());
-    match serve_media(root.as_deref(), &request) {
+    let previews = preview_dir(ctx.app_handle());
+    match serve_media(root.as_deref(), previews.as_deref(), &request) {
         Ok(response) => response,
         Err(status) => http::Response::builder()
             .status(status)
@@ -625,6 +795,7 @@ fn photo_protocol(
 
 fn serve_media(
     root: Option<&Path>,
+    previews: Option<&Path>,
     request: &http::Request<Vec<u8>>,
 ) -> Result<http::Response<Vec<u8>>, http::StatusCode> {
     let Some(root) = root else {
@@ -632,7 +803,15 @@ fn serve_media(
     };
     let raw = request.uri().path().trim_start_matches('/');
     let decoded = percent_decode_str(raw).decode_utf8_lossy().to_string();
-    let file = files::ensure_inside(root, Path::new(&decoded)).map_err(|_| http::StatusCode::FORBIDDEN)?;
+    // Copias de vista previa de video: viven en la caché, fuera de la carpeta abierta.
+    let file = if let Some(name) = decoded.strip_prefix("__vista__/") {
+        if !video::is_preview_name(name) {
+            return Err(http::StatusCode::FORBIDDEN);
+        }
+        previews.ok_or(http::StatusCode::NOT_FOUND)?.join(name)
+    } else {
+        files::ensure_inside(root, Path::new(&decoded)).map_err(|_| http::StatusCode::FORBIDDEN)?
+    };
     if files::kind_of(&file).is_none() {
         return Err(http::StatusCode::NOT_FOUND);
     }
@@ -762,7 +941,17 @@ pub fn run() {
             create_folder,
             reveal_in_explorer,
             paste,
-            move_to
+            move_to,
+            video_tools,
+            video_probe,
+            video_export,
+            video_cancel,
+            video_suggest,
+            video_preview,
+            video_frame,
+            video_strip,
+            video_marks_load,
+            video_marks_save
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

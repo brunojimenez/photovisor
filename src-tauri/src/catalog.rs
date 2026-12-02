@@ -55,7 +55,12 @@ impl Catalog {
                  rating INTEGER NOT NULL DEFAULT 0,
                  label  TEXT NOT NULL DEFAULT ''
              );
-             CREATE INDEX IF NOT EXISTS photos_dir ON photos(dir);",
+             CREATE INDEX IF NOT EXISTS photos_dir ON photos(dir);
+             CREATE TABLE IF NOT EXISTS video_marks (
+                 path  TEXT PRIMARY KEY COLLATE NOCASE,
+                 mtime INTEGER NOT NULL,
+                 data  TEXT NOT NULL
+             );",
         )
         .map_err(|e| e.to_string())?;
         Ok(Self { conn: Mutex::new(conn) })
@@ -108,6 +113,36 @@ impl Catalog {
         let conn = self.conn.lock().unwrap();
         let _ = conn.execute("DELETE FROM photos WHERE path = ?1 AND ?1 != ?2", params![to, from]);
         let _ = conn.execute("UPDATE photos SET path = ?2, dir = ?3 WHERE path = ?1", params![from, to, dir_of(to)]);
+        let _ = conn.execute("DELETE FROM video_marks WHERE path = ?1 AND ?1 != ?2", params![to, from]);
+        let _ = conn.execute("UPDATE video_marks SET path = ?2 WHERE path = ?1", params![from, to]);
+    }
+
+    /// Trozos y ajustes guardados de un video (JSON que arma la interfaz), con la fecha de modificación
+    /// que tenía el archivo al guardarlos: si el video cambió, la interfaz decide qué hacer.
+    pub fn video_marks(&self, path: &str) -> Option<(u64, String)> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row("SELECT mtime, data FROM video_marks WHERE path = ?1", params![path], |row| {
+            Ok((row.get::<_, i64>(0)? as u64, row.get::<_, String>(1)?))
+        })
+        .optional()
+        .ok()
+        .flatten()
+    }
+
+    /// Guarda las marcas de un video; `data` vacío las borra.
+    pub fn set_video_marks(&self, path: &str, mtime: u64, data: &str) -> Result<(), String> {
+        let conn = self.conn.lock().unwrap();
+        if data.is_empty() {
+            conn.execute("DELETE FROM video_marks WHERE path = ?1", params![path])
+        } else {
+            conn.execute(
+                "INSERT INTO video_marks (path, mtime, data) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(path) DO UPDATE SET mtime = ?2, data = ?3",
+                params![path, mtime as i64, data],
+            )
+        }
+        .map(|_| ())
+        .map_err(|e| e.to_string())
     }
 
     /// Se movió una carpeta entera: todo lo que valía dentro de ella sigue a la nueva ruta.
@@ -146,6 +181,7 @@ impl Catalog {
         let conn = self.conn.lock().unwrap();
         for path in paths {
             let _ = conn.execute("DELETE FROM photos WHERE path = ?1", params![path]);
+            let _ = conn.execute("DELETE FROM video_marks WHERE path = ?1", params![path]);
         }
     }
 }
@@ -156,6 +192,23 @@ mod tests {
 
     fn s(v: &str) -> String {
         v.to_string()
+    }
+
+    #[test]
+    fn marcas_de_video_siguen_al_archivo() {
+        let cat = Catalog::in_memory().unwrap();
+        assert_eq!(cat.video_marks("C:\\v\\a.mp4"), None);
+        cat.set_video_marks("C:\\v\\a.mp4", 10, "{\"segments\":[]}").unwrap();
+        cat.set_video_marks("C:\\v\\a.mp4", 11, "{\"segments\":[1]}").unwrap();
+        assert_eq!(cat.video_marks("c:\\V\\A.MP4"), Some((11, s("{\"segments\":[1]}"))));
+        cat.rename("C:\\v\\a.mp4", "C:\\v\\b.mp4");
+        assert_eq!(cat.video_marks("C:\\v\\a.mp4"), None);
+        assert!(cat.video_marks("C:\\v\\b.mp4").is_some());
+        cat.remove(&[s("C:\\v\\b.mp4")]);
+        assert_eq!(cat.video_marks("C:\\v\\b.mp4"), None);
+        cat.set_video_marks("C:\\v\\c.mp4", 1, "x").unwrap();
+        cat.set_video_marks("C:\\v\\c.mp4", 1, "").unwrap();
+        assert_eq!(cat.video_marks("C:\\v\\c.mp4"), None);
     }
 
     #[test]

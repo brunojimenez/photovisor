@@ -359,6 +359,29 @@ img, video { display: block; }
   color: var(--muted);
 }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb, .film button { position: relative; }
+/* insignia de tipo: foto o video, en la esquina inferior izquierda de la miniatura */
+.kind-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #000b;
+  color: #fff;
+  box-shadow: 0 0 0 1px #ffffff26;
+  pointer-events: none;
+}
+.kind-badge.video { width: 24px; border-radius: 10px; }
+.kind-badge.image { color: #cfd8e6; }
+.cell.list .kind-badge { left: 2px; bottom: 2px; width: 14px; height: 14px; border-radius: 4px; }
+.cell.list .kind-badge svg { width: 9px; height: 9px; }
+.film .kind-badge { left: 3px; bottom: 3px; width: 18px; height: 14px; }
+.film .kind-badge svg { width: 9px; height: 9px; }
 .cell b {
   display: block;
   margin-top: 6px;

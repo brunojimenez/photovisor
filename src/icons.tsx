@@ -1,7 +1,7 @@
 import {
   ArrowDown, ArrowDownAZ, File, FileArchive, FileAudio, FileCode, FileSpreadsheet, FileText, ArrowUp, ChevronLeft, ChevronRight, ClipboardPaste, Columns2, Copy, FileImage, LoaderCircle, SlidersHorizontal, Stamp, Settings, PanelRightClose, PanelRightOpen, Folder, HardDrive, LayoutGrid,
   Grid2x2, List, ListChecks, ListFilter, Maximize, Monitor, PanelLeftClose, PanelLeftOpen, RectangleHorizontal, Scissors, Star, Trash2,
-  Weight, WandSparkles, X, type LucideIcon, type LucideProps, FolderInput, FolderPlus, FolderSearch, Link2, Pencil, FolderOpen,
+  Weight, WandSparkles, X, type LucideIcon, type LucideProps, FolderInput, FolderPlus, FolderSearch, Link2, Pencil, FolderOpen, Image as ImageIcon, Play, RefreshCw,
 } from "lucide-react";
 
 /** Íconos del pack Lucide con el tamaño y grosor de trazo de la app. Los nombres se mantienen para no tocar los usos. */
@@ -19,6 +19,7 @@ export const CutGlyph = () => <Scissors {...base} />;
 export const PasteGlyph = () => <ClipboardPaste {...base} />;
 export const MoveGlyph = () => <FolderInput {...base} />;
 export const NewFolderGlyph = () => <FolderPlus {...base} />;
+export const RefreshGlyph = ({ spin }: { spin?: boolean }) => <RefreshCw {...base} className={spin ? "spin" : undefined} />;
 export const RevealGlyph = () => <FolderSearch {...base} />;
 export const PathGlyph = () => <Link2 {...base} />;
 export const RenameGlyph = () => <Pencil {...base} />;
@@ -64,3 +65,15 @@ export const FileGlyph = ({ name, size = 16 }: { name: string; size?: number }) 
   const Icon = FILE_ICONS[ext] ?? File;
   return <Icon {...base} size={size} />;
 };
+
+/** Insignia en la esquina de una miniatura: dice si es foto o video sin tener que mirar la extensión. */
+export const KindBadge = ({ kind }: { kind: string }) =>
+  kind === "video" ? (
+    <span className="kind-badge video" title="Video" aria-label="Video">
+      <Play size={11} strokeWidth={2.25} fill="currentColor" aria-hidden />
+    </span>
+  ) : kind === "image" ? (
+    <span className="kind-badge image" title="Foto" aria-label="Foto">
+      <ImageIcon size={11} strokeWidth={2.25} aria-hidden />
+    </span>
+  ) : null;

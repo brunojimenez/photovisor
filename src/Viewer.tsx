@@ -4,7 +4,7 @@ import { formatSize } from "./format";
 import { RatingBar } from "./Rating";
 import { LookBar, LookPreview, rememberLook } from "./LookBar";
 import type { Preset } from "./editor/editorPresets";
-import { ChevronGlyph, FitGlyph, RatioGlyph, StudioGlyph } from "./icons";
+import { ChevronGlyph, FitGlyph, KindBadge, RatioGlyph, StudioGlyph } from "./icons";
 import { ArrowLeft, Film, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
 
 type Props = {
@@ -115,7 +115,7 @@ export function Viewer(props: Props) {
           className="icon-btn primary"
           onClick={props.onEdit}
           disabled={!props.canEdit}
-          title={props.canEdit ? "Editar" : "El video solo se mira"}
+          title={props.file.kind === "video" ? "Editar video: trozos y efectos (E)" : "Editar (E)"}
           aria-label="Editar"
         >
           <SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden />
@@ -277,7 +277,7 @@ function FilmItem(props: {
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (props.entry.kind !== "image") return;
+    if (props.entry.kind !== "image" && props.entry.kind !== "video") return;
     const el = ref.current;
     if (!el) return;
     const observer = new IntersectionObserver((items) => {
@@ -294,6 +294,7 @@ function FilmItem(props: {
       onClick={() => props.onFocus(props.entry.path)}
     >
       {props.src ? <img src={props.src} alt="" /> : <div className="thumb">{props.entry.kind === "video" ? "video" : ""}</div>}
+      {props.entry.kind === "video" && <KindBadge kind="video" />}
     </button>
   );
 }

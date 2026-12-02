@@ -1,0 +1,529 @@
+/* Editor de video: usa la misma base que el editor de fotos (.editor, .editor-side, .editor-card…). */
+
+.video-editor .banner { gap: 10px; }
+.video-editor .banner .btn-ghost { height: 26px; }
+
+.vstage-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vstage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #070707;
+}
+/* contenedor con barras cuando hay zoom; el cuadro queda centrado mientras quepa */
+.vscroll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+}
+.vscroll.zoomed { overflow: auto; cursor: grab; }
+.vscroll.zoomed:active { cursor: grabbing; }
+.vframe {
+  position: relative;
+  flex: 0 0 auto;
+  margin: auto;
+}
+.vcrop {
+  position: absolute;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+}
+/* en Posición y Zonas se ve el cuadro entero: las manillas pueden asomar por el borde */
+.vcrop.free { overflow: visible; }
+.vmedia {
+  position: absolute;
+}
+.vmedia video,
+.vmedia canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.vmedia .vhidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.vwm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.vnote {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--warn);
+}
+
+/* rectángulo editable (recorte y zonas) */
+.vrect {
+  position: absolute;
+  border: 1px solid #f2f2f2;
+  box-shadow: 0 0 0 1px #0008;
+  cursor: move;
+  touch-action: none;
+}
+.vrect.shade { box-shadow: 0 0 0 9999px #000a, 0 0 0 1px #0008; }
+.vframe:has(.vrect.shade) { overflow: hidden; }
+.vrect-label {
+  position: absolute;
+  left: 4px;
+  top: 3px;
+  font-size: 10px;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+.vrect-h {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #f2f2f2;
+  border-radius: 2px;
+}
+.vrect-h.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.vrect-h.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.vrect-h.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.vrect-h.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.vzone-ghost {
+  position: absolute;
+  border: 1px dashed #ffffff88;
+  cursor: pointer;
+}
+/* óvalo: el contorno se ve redondo; las manillas siguen en las esquinas de su caja */
+.vrect.round::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid #f2f2f2;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.vrect.round { border-style: dashed; border-color: #ffffff55; }
+.vzone-ghost.round { border-radius: 50%; }
+
+/* controles de reproducción */
+.vtransport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+}
+.vtime {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  margin-left: 6px;
+}
+.vtime small { color: var(--muted); }
+.vshuttle { margin-left: 6px; color: var(--warn) !important; }
+.vspacer { flex: 1; }
+/* la barra de giro, deshacer y zoom del editor de fotos, aquí dentro de la línea de reproducción */
+.vtransport .editor-zoom.vbar-tools {
+  position: static;
+  inset: auto;
+  flex: none;
+}
+.vtransport .editor-zoom-sq:disabled { opacity: 0.35; }
+.vstage-col:fullscreen { background: #000; }
+.vstage-col:fullscreen .vstage { background: #000; }
+.vmark {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.vmark { position: relative; min-width: 34px; justify-content: center; padding: 0 8px; }
+.vmark-time { font-size: 12px; }
+/* leyenda breve al pasar el mouse (aparece al tiro, no como el title nativo) */
+.vmark[data-tip]:hover::after,
+.vmark[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #1b1d22;
+  border: 1px solid #ffffff22;
+  color: #e8e8e8;
+  font-size: 11px;
+  pointer-events: none;
+  z-index: 20;
+}
+/* el paso que sigue (marcar inicio o marcar fin) queda destacado, igual que una herramienta activa */
+.vmark.next { color: #fff; border-color: #8ab4f8; background: #8ab4f81f; }
+.vmark.set { color: var(--warn); border-color: #e6c07b88; }
+.vmute { display: inline-flex; color: var(--muted); padding: 0 4px; }
+
+/* línea de tiempo */
+.vtimeline { padding: 4px 12px 10px; }
+.vtrack {
+  position: relative;
+  height: 54px;
+  border-radius: 6px;
+  background-color: #141414;
+  background-repeat: no-repeat;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+.vblock {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #6d5dfc44;
+  border: 1px solid #8f82ff;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+.vblock.on { background: #6d5dfc77; border-color: #fff; }
+.vblock.vnew { background: #8ab4f855; border: 1px dashed #8ab4f8; pointer-events: none; }
+.vedge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+.vedge.start { left: -4px; }
+.vedge.end { right: -4px; }
+.vedge::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 30%;
+  bottom: 30%;
+  width: 2px;
+  border-radius: 1px;
+  background: #fff;
+}
+.vmarkin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(135deg, #e6c07b44 0 6px, transparent 6px 12px);
+  border-left: 2px solid var(--warn);
+  pointer-events: none;
+}
+.vhead {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #000a;
+  pointer-events: none;
+}
+.vzoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--faint);
+}
+
+/* panel lateral */
+.video-editor .editor-tools .btn-ghost { position: relative; flex: 1 1 40px; }
+.vsegs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vsegs li {
+  display: grid;
+  grid-template-columns: 18px 24px 1fr 76px 54px 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.vsegs li:hover { background: #151515; }
+.vsegs li.on { border-color: #333; background: #181818; }
+.vseg-n { color: var(--faint); font-size: 11px; text-align: right; }
+.vseg-t {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.vseg-t small { color: var(--muted); font-size: 11px; }
+.vseg-t small.warn,
+.hint.warn { color: var(--warn); }
+.vseg-play,
+.vseg-del {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.vseg-play:hover { color: #fff; background: #222; }
+.vseg-del:hover { color: #ffb4b4; background: #2a1515; }
+.vseg-name {
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #262626;
+  border-radius: 6px;
+  background: #101010;
+  color: var(--text);
+  font-size: 12px;
+}
+.vkeys { margin-top: 4px; }
+.vwide { width: 100%; margin-top: 8px; justify-content: center; }
+.vfile { word-break: break-all; color: var(--text) !important; }
+.vlooks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.vlooks button {
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid #2a2a2a;
+  background: #1a1a1a;
+  background-size: cover;
+  color: #fff;
+  font-size: 11px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 4px 6px;
+}
+.vlooks button span { text-shadow: 0 1px 2px #000c; }
+.vlooks button.on { outline: 2px solid #fff; outline-offset: 1px; }
+.vzone-row {
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid #1f1f1f;
+  border-radius: 10px;
+}
+.vzone-row.on { border-color: #444; }
+.vzone-row .editor-seg { margin-top: 0; }
+.editor-places button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.editor-places button:disabled { opacity: 0.4; }
+
+/* ventana de exportación */
+.vmodal-back {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #000a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vmodal {
+  width: min(520px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 18px 20px;
+  border: 1px solid #2a2a2a;
+  border-radius: 14px;
+  background: #111;
+  box-shadow: 0 20px 60px #000c;
+}
+.vmodal h3 { margin: 0 0 12px; font-size: 15px; }
+.vmodes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.vmodes label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid #222;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.vmodes label.on { border-color: #555; color: var(--text); background: #161616; }
+.vmodes label b { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
+.vmodes input { margin-top: 3px; }
+.vprogress { margin: 10px 0; }
+.vdest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 8px; }
+.vdest .hint { margin: 0; flex: 1 1 100%; word-break: break-all; }
+/* Restablecer: el ícono centrado en su cuadro, alineado con Guardar */
+.video-editor .editor-actions .editor-reset { display: grid; place-items: center; padding: 0; flex: none; }
+.video-editor .editor-actions .editor-reset svg { display: block; }
+.vbar {
+  height: 6px;
+  border-radius: 3px;
+  background: #222;
+  overflow: hidden;
+}
+.vbar span { display: block; height: 100%; background: #8f82ff; transition: width 0.2s; }
+.vprogress small { color: var(--muted); font-size: 11px; }
+.vdone ul { margin: 4px 0 0; padding-left: 16px; }
+.vdone .editor-eyedrop { text-align: left; }
+.vmodal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.vmodal kbd,
+.video-editor kbd {
+  padding: 0 4px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+/* velocidad propia de un trozo (cámara lenta) */
+.vseg-speed {
+  height: 24px;
+  min-width: 0;
+  padding: 0 2px;
+  border: 1px solid #262626;
+  border-radius: 6px;
+  background: #101010;
+  color: var(--muted);
+  font-size: 11px;
+}
+.vseg-speed.on { color: var(--warn); border-color: #e6c07b66; }
+.vblock-speed {
+  position: absolute;
+  left: 6px;
+  top: 3px;
+  font-size: 10px;
+  color: var(--warn);
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+/* cortes sugeridos en la línea de tiempo */
+.vscene {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #ffffffcc;
+  box-shadow: 0 0 0 1px #0008;
+  pointer-events: none;
+}
+.vsilence {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(90deg, #00000099 0 3px, #00000055 3px 6px);
+  border-top: 2px solid #9aa0a6;
+  pointer-events: none;
+}
+.vsuggest-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.vsuggest-row .hint { margin: 0; }
+.vsuggest-row .editor-seg { flex: 1; margin-top: 0; }
+.vwide svg { margin-right: 6px; }
+
+/* textos con tiempo */
+.vtext-head { display: flex; gap: 6px; align-items: flex-start; }
+.vtext-input { flex: 1; height: auto; padding: 4px 6px; resize: vertical; font-family: inherit; }
+.vtext-times { display: flex; justify-content: space-between; gap: 6px; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.vtext-times b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 500; }
+.vtext-times .editor-eyedrop { margin-left: 4px; }
+.vtext-style { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
+.vtext-pos { display: grid; grid-template-columns: repeat(3, 22px); gap: 2px; }
+.vtext-pos button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #262626;
+  border-radius: 4px;
+  background: #121212;
+  color: var(--muted);
+  font-size: 11px;
+}
+.vtext-pos button.on { color: #fff; border-color: #8ab4f8; background: #8ab4f81f; }
+.vtext-colors { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vtext-colors button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #444;
+}
+.vtext-colors button.on { outline: 2px solid #8ab4f8; outline-offset: 1px; }
+.vtext-colors .editor-pin { margin: 0 0 0 4px; }
+
+/* copia de vista previa (MKV, AVI, HEVC…) */
+.vpreparing {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(360px, 80%);
+  padding: 16px 18px;
+  border: 1px solid #2a2a2a;
+  border-radius: 12px;
+  background: #111e;
+  text-align: center;
+}
+.vpreparing p { margin: 0 0 10px; font-size: 13px; }
+.vpreparing small { display: block; margin-top: 10px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.vpreview-tag {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #000a;
+  color: var(--muted);
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+/* ventana de guardar: formato y destino */
+.vformats { margin: 0 0 12px; }
+.vformats button:disabled { opacity: 0.4; }
+.vmodal-label { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.vdests { margin-bottom: 6px; }
+.vdests button { flex: 1 1 auto; }
+.vsummary { color: var(--text) !important; font-variant-numeric: tabular-nums; }
+.vmb {
+  width: 64px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid #333;
+  border-radius: 5px;
+  background: #0d0d0d;
+  color: var(--text);
+}
+/* Una regla global .hint (pie de la vista de archivos) es flex con padding: dentro del editor de video
+   los textos de ayuda tienen negritas y teclas en línea, y con flex cada pedazo quedaba en su columna. */
+.video-editor .hint {
+  display: block;
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.video-editor .hint kbd { display: inline-block; line-height: 1.3; }
+.video-editor .editor-card > .hint:last-child { margin-bottom: 0; }

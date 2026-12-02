@@ -5,6 +5,7 @@ import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { BatchMark } from "./BatchMark";
 import Editor from "./editor/Editor";
+import { VideoEditor } from "./video/VideoEditor";
 import {
   deletePermanent,
   openExternal,
@@ -66,7 +67,8 @@ import { Tree } from "./Tree";
 import { Viewer } from "./Viewer";
 import {
   ChevronGlyph, CloseGlyph, CompareGlyph, CopyGlyph, CutGlyph, EditGlyph, SettingsGlyph, StampGlyph, SpinnerGlyph, ToolsGlyph, DownGlyph, FilterGlyph, FitGlyph, FolderGlyph, GridGlyph, LargeGlyph, LinesGlyph,
-  FileGlyph, MoveGlyph, NameGlyph, NewFolderGlyph, OpenGlyph, PathGlyph, RenameGlyph, RevealGlyph, PanelGlyph, PasteGlyph, RatioGlyph, SelectTypeGlyph, SizeGlyph, StudioGlyph, TrashGlyph, TypeGlyph, UpGlyph,
+  FileGlyph, MoveGlyph, NameGlyph, NewFolderGlyph, RefreshGlyph, OpenGlyph, PathGlyph, RenameGlyph, RevealGlyph, PanelGlyph, PasteGlyph, RatioGlyph, SelectTypeGlyph, SizeGlyph, StudioGlyph, TrashGlyph, TypeGlyph, UpGlyph,
+  KindBadge,
 } from "./icons";
 
 const VIEW = {
@@ -221,6 +223,7 @@ export default function App() {
   const [remember, setRemember] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [thumbRev, setThumbRev] = useState(0);
   const anchor = useRef(0);
   const thumbs = useRef<Record<string, string>>({});
@@ -703,6 +706,26 @@ export default function App() {
     }
   }
 
+  /** Botón refrescar (F5): vuelve a leer la carpeta (o las unidades en «Este equipo») y sus subcarpetas en el árbol. */
+  async function refreshList() {
+    const folder = currentRef.current;
+    if (!folder || refreshing) return;
+    setRefreshing(true);
+    try {
+      const view = await listDir(folder);
+      if (currentRef.current !== folder) return;
+      rememberDirs(view);
+      setFiles(view.entries);
+      setSelected((prev) => prev.filter((path) => view.entries.some((entry) => entry.path === path)));
+      setFocus((prev) => (prev && view.entries.some((entry) => entry.path === prev) ? prev : null));
+    } catch (error) {
+      setToast(String(error));
+    } finally {
+      // un mínimo de giro para que se note que pasó algo aunque la lista no cambie
+      window.setTimeout(() => setRefreshing(false), 350);
+    }
+  }
+
   /** Valoración y/o etiqueta de las fotos seleccionadas (o de la abierta en el visor). */
   async function applyMeta(patch: { rating?: number; label?: string }) {
     const paths = targets().filter((path) => files.find((entry) => entry.path === path)?.kind !== "dir");
@@ -831,6 +854,12 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "F5") {
+        // F5 del WebView recarga la app entera (y perdería lo abierto en el editor): aquí solo refresca la lista.
+        event.preventDefault();
+        if (!editing && !viewer) void refreshList();
+        return;
+      }
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       if (confirmDiscard) {
         if (event.key === "Escape") setConfirmDiscard(false);
@@ -974,7 +1003,7 @@ export default function App() {
       }
       if ((event.key === "e" || event.key === "E") && !event.ctrlKey && !event.altKey) {
         const entry = shown.find((item) => item.path === focus);
-        if (entry?.kind === "image") {
+        if (entry?.kind === "image" || entry?.kind === "video") {
           event.preventDefault();
           setEditing(true);
         }
@@ -1153,10 +1182,7 @@ export default function App() {
 
   function openEditor() {
     const entry = shown.find((item) => item.path === focus);
-    if (entry?.kind !== "image") {
-      setToast("El video solo se mira.");
-      return;
-    }
+    if (entry?.kind !== "image" && entry?.kind !== "video") return;
     setEditorDirty(false);
     setEditorStart({});
     setEditing(true);
@@ -1579,6 +1605,7 @@ export default function App() {
                   <button className={iconSize === "large" ? "on" : ""} title="Iconos grandes" aria-label="Iconos grandes" onClick={() => setIconSize("large")}><LargeGlyph /></button>
                 </div>
                 <div className="seg" role="group" aria-label="Carpetas">
+                  <button title="Refrescar la lista (F5)" aria-label="Refrescar" disabled={!current || refreshing} onClick={() => void refreshList()}><RefreshGlyph spin={refreshing} /></button>
                   <button title="Nueva carpeta (Ctrl+Mayús+N)" aria-label="Nueva carpeta" disabled={busy || !current || current === COMPUTER} onClick={() => void newFolder()}><NewFolderGlyph /></button>
                 </div>
                 <div className="seg" role="group" aria-label="Portapapeles">
@@ -1588,7 +1615,7 @@ export default function App() {
                   <button title="Mover a otra carpeta… (o arrastra lo marcado hasta una carpeta)" aria-label="Mover a" disabled={busy || !current || current === COMPUTER || targets().length === 0} onClick={() => void pickMoveDest()}><MoveGlyph /></button>
                 </div>
                 <div className="seg" role="group" aria-label="Editar">
-                  <button className="primary" title="Editar la foto (E)" aria-label="Editar" disabled={focused?.kind !== "image"} onClick={openEditor}><EditGlyph /></button>
+                  <button className="primary" title={focused?.kind === "video" ? "Editar el video (E)" : "Editar la foto (E)"} aria-label="Editar" disabled={focused?.kind !== "image" && focused?.kind !== "video"} onClick={openEditor}><EditGlyph /></button>
                 </div>
                 <div className="seg" role="group" aria-label="Eliminar">
                   <button className="del" title="Enviar a la papelera (Supr)" aria-label="Eliminar" disabled={busy || !current || current === COMPUTER || targets().length === 0} onClick={() => void remove(false, targets())}><TrashGlyph /></button>
@@ -1821,7 +1848,7 @@ export default function App() {
           onDelete={() => void remove(false, [focused.path])}
           busy={busy}
           onStudio={studioHere ? () => void openInStudio() : undefined}
-          canEdit={focused.kind === "image"}
+          canEdit={focused.kind === "image" || focused.kind === "video"}
           playing={playing}
           onTogglePlay={() => setPlaying((value) => !value)}
           onFocus={(path) => {
@@ -2090,6 +2117,23 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+      {editing && focused?.kind === "video" && (
+        <VideoEditor
+          key={focused.path}
+          entry={focused}
+          onClose={() => setEditing(false)}
+          onOpenPhoto={(path) => {
+            setEditing(false);
+            void (async () => {
+              if (current) await refresh(current, [path], 0);
+              setFocus(path);
+              setEditorDirty(false);
+              setEditorStart({});
+              setEditing(true);
+            })().catch((error: unknown) => setToast(String(error)));
+          }}
+        />
       )}
       {editing && focused?.kind === "image" && (
         <Editor
@@ -2510,6 +2554,7 @@ function Thumb(props: {
   return (
     <div className="thumb" ref={ref}>
       {props.src ? <img src={props.src} alt="" draggable={false} /> : <span>{props.entry.kind === "video" ? "Video" : ""}</span>}
+      <KindBadge kind={props.entry.kind} />
     </div>
   );
 }

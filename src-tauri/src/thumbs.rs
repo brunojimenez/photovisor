@@ -32,9 +32,21 @@ fn ensure_com() {
     });
 }
 
+/// El Shell no entiende las rutas «verbatim» (`\\?\C:\…`, `\\?\UNC\srv\…`) que deja `canonicalize`.
+fn shell_path(path: &Path) -> std::ffi::OsString {
+    let text = path.as_os_str().to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}").into()
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.into()
+    } else {
+        path.as_os_str().to_owned()
+    }
+}
+
 fn shell_bitmap(path: &Path, edge: u32, cache_only: bool) -> Option<Vec<u8>> {
     ensure_com();
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let wide: Vec<u16> = shell_path(path).encode_wide().chain(Some(0)).collect();
     unsafe {
         let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None).ok()?;
         let cache: IThumbnailCache = CoCreateInstance(&LocalThumbnailCache, None, CLSCTX_INPROC_SERVER).ok()?;
@@ -268,4 +280,16 @@ pub fn from_cache(path: &Path, edge: u32) -> Option<Vec<u8>> {
 pub fn from_shell(path: &Path, edge: u32) -> Option<Vec<u8>> {
     let bytes = shell_bitmap(path, edge, false)?;
     if bytes.is_empty() { None } else { Some(bytes) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rutas_verbatim_vuelven_a_ser_normales_para_el_shell() {
+        assert_eq!(shell_path(Path::new(r"\\?\C:\v\a.mp4")), std::ffi::OsString::from(r"C:\v\a.mp4"));
+        assert_eq!(shell_path(Path::new(r"\\?\UNC\srv\fotos\a.jpg")), std::ffi::OsString::from(r"\\srv\fotos\a.jpg"));
+        assert_eq!(shell_path(Path::new(r"C:\v\a.mp4")), std::ffi::OsString::from(r"C:\v\a.mp4"));
+    }
 }
