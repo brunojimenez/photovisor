@@ -474,7 +474,7 @@ function drawColorIcon(ctx: CanvasRenderingContext2D, key: string, x: number, y:
   ctx.restore();
 }
 
-function markWidth(ctx: CanvasRenderingContext2D, text: string, px: number, font: string) {
+export function markWidth(ctx: CanvasRenderingContext2D, text: string, px: number, font: string) {
   ctx.font = textFont(px, font);
   let width = 0;
   for (const piece of graphemes(text)) {
@@ -483,7 +483,7 @@ function markWidth(ctx: CanvasRenderingContext2D, text: string, px: number, font
   return Math.max(px * 0.4, width);
 }
 
-function fillMark(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, font: string) {
+export function fillMark(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, font: string) {
   ctx.font = textFont(px, font);
   ctx.textBaseline = "alphabetic";
   const sample = ctx.measureText("Mg");
@@ -754,7 +754,7 @@ export function fluentSvgUrl(body: string, px = 256) {
 }
 
 /** La imagen del emoji si ya cargó; si no, la pide y devuelve null (se redibuja al terminar). */
-function fluentImage(name: string): HTMLImageElement | null {
+export function fluentImage(name: string): HTMLImageElement | null {
   const img = fluentImgs.get(name);
   if (img) return img;
   if (fluentLoading.has(name)) return null;

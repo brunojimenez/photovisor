@@ -1,5 +1,8 @@
 import { t } from "../i18n";
-import { useRef } from "react";
+import { Sparkles } from "lucide-react";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { LogoDesigner } from "./LogoDesigner";
 import { lucideNode } from "./lucideStickers";
 import { installedFonts, type Watermark, WM_DEFAULT, wmFont } from "./editorMark";
 import { WM_PLACES } from "./editorWm";
@@ -15,6 +18,7 @@ export function WatermarkDesigner(props: {
 }) {
   const { wm, setWm } = props;
   const wmFileRef = useRef<HTMLInputElement | null>(null);
+  const [logoOpen, setLogoOpen] = useState(false);
 
   /** Un ícono de líneas pasa a ser el sello; un emoji o un carácter de trazo se escribe en la frase. */
   function pickWmIcon(ch: string) {
@@ -60,6 +64,11 @@ export function WatermarkDesigner(props: {
                     {t("Imagen")}
                   </button>
                 </div>
+                <button type="button" className="btn-ghost editor-wm-logo" onClick={() => setLogoOpen(true)}>
+                  <Sparkles size={14} aria-hidden /> {t("Crear logo con tu usuario…")}
+                </button>
+                {logoOpen &&
+                  createPortal(<LogoDesigner onClose={() => setLogoOpen(false)} onUse={props.onPickImage} />, document.body)}
                 {wm.mode === "text" ? (
                   <>
                     <input

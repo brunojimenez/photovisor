@@ -94,6 +94,27 @@ fn open_repo() -> Result<(), String> {
     open_in_browser("https://github.com/brunojimenez/photovisor")
 }
 
+/// Guarda un PNG (el logo hecho en el diseñador) en la ruta que el usuario eligió con el diálogo de guardar.
+#[tauri::command]
+async fn save_png(path: String, data_b64: String) -> Result<String, String> {
+    let bytes = STANDARD
+        .decode(data_b64.trim())
+        .map_err(|_| "la imagen guardada no se pudo leer".to_string())?;
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Err("la imagen guardada no se pudo leer".to_string());
+    }
+    let mut dest = PathBuf::from(path);
+    if !dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        dest.set_extension("png");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::write(&dest, codec::optimize_png(&bytes)).map_err(|e| e.to_string())?;
+        Ok::<String, String>(files::nice_path(&dest))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Abre la página personal del autor. También fija.
 #[tauri::command]
 fn open_author() -> Result<(), String> {
@@ -1005,6 +1026,7 @@ pub fn run() {
             save_edit,
             batch_images,
             save_marked,
+            save_png,
             suggest_tilt,
             catalog_folder,
             catalog_set,

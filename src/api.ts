@@ -371,6 +371,11 @@ export function batchImages(folder: string, recursive: boolean) {
 }
 
 /** Guarda una foto con marca en la subcarpeta «con-marca» junto al original. */
+/** Guarda un PNG en la ruta elegida con el diálogo de guardar (el logo del diseñador). */
+export function savePng(path: string, dataB64: string) {
+  return invoke<string>("save_png", { path, dataB64 });
+}
+
 export function saveMarked(source: string, dataB64: string, format: "png" | "jpeg" | "webp" | "avif") {
   return invoke<string>("save_marked", { source, dataB64, format });
 }

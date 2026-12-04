@@ -16,6 +16,12 @@ export const OPT_ICONS: Record<string, Glyph> = {
   "Detección": "detect",
 };
 
+/** La etiqueta llega ya traducida: se busca su ícono por el texto en español o por su traducción. */
+function optIcon(label: string): Glyph {
+  const key = Object.keys(OPT_ICONS).find((k) => k === label || t(k) === label);
+  return key ? OPT_ICONS[key] : "size";
+}
+
 /** Todo grupo de controles va en una tarjeta con su título; es la única forma de agrupar en el panel. */
 export function Card({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -91,7 +97,7 @@ export function OptRow({
   hint?: string;
   onChange: (n: number) => void;
 }) {
-  return <SliderRow icon={OPT_ICONS[label] ?? "size"} label={label} value={value} min={min} max={max} def={def} hint={hint} onChange={onChange} />;
+  return <SliderRow icon={optIcon(label)} label={label} value={value} min={min} max={max} def={def} hint={hint} onChange={onChange} />;
 }
 
 export function AdjRow({

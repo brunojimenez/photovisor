@@ -170,6 +170,37 @@
   cursor: pointer;
   touch-action: none;
 }
+/* Mientras se arma la tira de cuadros: un brillo que recorre la pista y un aro girando. */
+.vtrack-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(192, 38, 211, 0.16) 45%, rgba(124, 58, 237, 0.16) 55%, transparent 100%) no-repeat;
+  background-size: 40% 100%;
+  animation: vtrack-sweep 1.4s ease-in-out infinite;
+}
+.vtrack-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #c026d3;
+  border-right-color: #7c3aed;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes vtrack-sweep {
+  from { background-position: -60% 0; }
+  to { background-position: 160% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vtrack-loading, .vtrack-spin { animation-duration: 3s; }
+}
 .vblock {
   position: absolute;
   top: 0;

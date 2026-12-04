@@ -208,7 +208,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
   const [tools, setTools] = useState<VideoTools | null>(null);
   const [toolsErr, setToolsErr] = useState("");
   const [probe, setProbe] = useState<VideoProbe | null>(null);
-  const [strip, setStrip] = useState("");
+  const [strip, setStrip] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ text: string; photo?: string } | null>(null);
   const [tab, setTab] = useState<Tab>("trozos");
   const [cropAspect, setCropAspect] = useState<number | null>(null);
@@ -318,9 +318,10 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
         if (p.needsPreview) void startPreview();
       })
       .catch(() => undefined);
+    setStrip(null);
     videoStrip(entry.path, 30, 54)
       .then((b64) => live && setStrip(`data:image/jpeg;base64,${b64}`))
-      .catch(() => undefined);
+      .catch(() => live && setStrip(""));
     videoMarksLoad(entry.path)
       .then((saved) => {
         if (!live) return;
@@ -1083,10 +1084,10 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
           <div className="editor-tools">
             <TabBtn tab="trozos" cur={tab} set={setTab} title={t("Trozos")} dot={ui.segs.length > 0} icon={<Scissors size={20} strokeWidth={1.6} />} />
             <TabBtn tab="color" cur={tab} set={setTab} title={t("editor|Ajustar")} dot={!!adjust || ui.vignette !== 0 || ui.marco !== 0} icon={<GlyphIcon name="tools" size={20} />} />
-            <TabBtn tab="encuadre" cur={tab} set={setTab} title={t("Posición")} dot={!!ui.crop || ui.rotate !== 0 || ui.flipH || ui.flipV} icon={<GlyphIcon name="crop" size={20} />} />
             <TabBtn tab="zonas" cur={tab} set={setTab} title={t("Difuminar zonas")} dot={ui.zones.length > 0} icon={<GlyphIcon name="blur" size={20} />} />
             <TabBtn tab="texto" cur={tab} set={setTab} title={t("Texto")} dot={ui.texts.length > 0} icon={<GlyphIcon name="text" size={20} />} />
             <TabBtn tab="marca" cur={tab} set={setTab} title={t("Marca de agua")} dot={ui.wm.on} icon={<GlyphIcon name="wm" size={20} />} />
+            <TabBtn tab="encuadre" cur={tab} set={setTab} title={t("Posición")} dot={!!ui.crop || ui.rotate !== 0 || ui.flipH || ui.flipV} icon={<GlyphIcon name="crop" size={20} />} />
             <TabBtn
               tab="efectos"
               cur={tab}
@@ -1098,7 +1099,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
           </div>
           {tab === "trozos" && (
             <>
-              <Card title={`Trozos (${ui.segs.length})`}>
+              <Card title={t("Trozos ({n})", { n: ui.segs.length })}>
                 {ui.segs.length === 0 ? (
                   <p className="hint">
                     {t("Marca el inicio con")}{" "}<kbd>I</kbd> {t("y el fin con")}{" "}<kbd>O</kbd>{t(", o arrastra sobre la línea de tiempo.")}
@@ -1397,7 +1398,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
           )}
           {tab === "texto" && (
             <>
-              <Card title={`Textos (${ui.texts.length})`}>
+              <Card title={t("Textos ({n})", { n: ui.texts.length })}>
                 <button
                   type="button"
                   className="btn-ghost vwide"
@@ -1858,7 +1859,8 @@ function Timeline(props: {
   segs: Seg[];
   sel: number | null;
   markIn: number | null;
-  strip: string;
+  /** null mientras se arma la tira; "" si no se pudo. */
+  strip: string | null;
   view: { from: number; to: number };
   setView: (v: { from: number; to: number }) => void;
   onSeek: (t: number) => void;
@@ -1940,6 +1942,12 @@ function Timeline(props: {
         onPointerUp={(e) => end(e.clientX)}
         onPointerCancel={() => end(null)}
       >
+        {props.strip === null && (
+          <div className="vtrack-loading" role="status">
+            <span className="vtrack-spin" aria-hidden />
+            {t("Cargando cuadros…")}
+          </div>
+        )}
         {props.suggest?.silences.map(([a, b], i) => (
           <div key={`s${i}`} className="vsilence" style={{ left: `${pct(a)}%`, width: `${pct(b) - pct(a)}%` }} />
         ))}
