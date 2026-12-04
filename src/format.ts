@@ -1,4 +1,5 @@
 import type { Entry } from "./api";
+import { locale, t } from "./i18n";
 
 export type SortKey = "name" | "type" | "size";
 export type SortDir = "asc" | "desc";
@@ -10,9 +11,17 @@ export function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** Tamaño grande: «350 MB», «1,3 GB» (separador decimal según el idioma). */
+export function formatBig(bytes: number) {
+  const mb = bytes / 1024 / 1024;
+  if (mb < 1) return bytes > 0 ? t("menos de 1 MB") : t("vacía");
+  if (mb < 1024) return `${Math.round(mb)} MB`;
+  return `${(mb / 1024).toLocaleString(locale(), { maximumFractionDigits: 1 })} GB`;
+}
+
 export function formatWhen(ms: number) {
   if (!ms) return "";
-  return new Date(ms).toLocaleString("es-CL", {
+  return new Date(ms).toLocaleString(locale(), {
     dateStyle: "medium",
     timeStyle: "short",
   });

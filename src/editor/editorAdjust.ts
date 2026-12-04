@@ -1,16 +1,17 @@
 /** Ajustes tipo Google Fotos. 0 = sin cambio. Rango típico -100…100. Sin librerías. */
+import { t } from "../i18n";
 import { toneLuts, type Curves, type Levels } from "./editorCurves";
 
 /** Ocho tonos para el ajuste por color (HSL). `hue` es el centro de cada banda en grados. */
 export const HSL_BANDS = [
-  { id: "r", label: "Rojo", hue: 0, color: "#e5484d" },
-  { id: "o", label: "Naranja", hue: 30, color: "#f08c3a" },
-  { id: "y", label: "Amarillo", hue: 60, color: "#f2d13a" },
-  { id: "g", label: "Verde", hue: 120, color: "#4fbf67" },
-  { id: "c", label: "Aguamarina", hue: 180, color: "#3ec4d4" },
-  { id: "b", label: "Azul", hue: 240, color: "#4a7cf0" },
-  { id: "p", label: "Morado", hue: 275, color: "#9b5cf0" },
-  { id: "m", label: "Magenta", hue: 320, color: "#e04fc0" },
+  { id: "r", get label() { return t("Rojo"); }, hue: 0, color: "#e5484d" },
+  { id: "o", get label() { return t("Naranja"); }, hue: 30, color: "#f08c3a" },
+  { id: "y", get label() { return t("Amarillo"); }, hue: 60, color: "#f2d13a" },
+  { id: "g", get label() { return t("Verde"); }, hue: 120, color: "#4fbf67" },
+  { id: "c", get label() { return t("Aguamarina"); }, hue: 180, color: "#3ec4d4" },
+  { id: "b", get label() { return t("Azul"); }, hue: 240, color: "#4a7cf0" },
+  { id: "p", get label() { return t("Morado"); }, hue: 275, color: "#9b5cf0" },
+  { id: "m", get label() { return t("Magenta"); }, hue: 320, color: "#e04fc0" },
 ] as const;
 export type Band = (typeof HSL_BANDS)[number]["id"];
 export type HslKey = `${"h" | "s" | "l"}_${Band}`;

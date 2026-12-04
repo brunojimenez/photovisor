@@ -23,6 +23,27 @@ pub struct Config {
     pub webp_quality: u8,
     #[serde(default = "default_avif")]
     pub avif_quality: u8,
+    /// Mostrar hasta 4 fotos o videos dentro del ícono de cada carpeta.
+    #[serde(default = "default_true")]
+    pub folder_previews: bool,
+    /// Tope de la caché de previews, en MB.
+    #[serde(default = "default_cache_mb")]
+    pub cache_max_mb: u32,
+    /// Idioma de la interfaz: "auto" (el de Windows), "es", "en" o "pt".
+    #[serde(default = "default_language")]
+    pub language: String,
+}
+
+fn default_language() -> String {
+    "auto".into()
+}
+
+fn default_cache_mb() -> u32 {
+    crate::cache::DEFAULT_MAX_MB
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_dup_dist() -> u32 {
@@ -49,6 +70,9 @@ impl Default for Config {
             jpeg_quality: default_jpeg(),
             webp_quality: default_webp(),
             avif_quality: default_avif(),
+            folder_previews: true,
+            cache_max_mb: default_cache_mb(),
+            language: default_language(),
         }
     }
 }

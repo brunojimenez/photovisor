@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { applyAdjust } from "./editor/editorAdjust";
 import { PRESETS, presetAdjust, type Preset } from "./editor/editorPresets";
+import { t } from "./i18n";
 
 const RECENT_KEY = "pv.recentLooks";
 const PREVIEW_EDGE = 1600;
@@ -92,7 +93,7 @@ export function LookPreview(props: { url: string; preset: Preset; amount: number
 export async function renderLookBlob(url: string, preset: Preset, amount: number): Promise<Blob> {
   const img = await loadImage(url);
   const canvas = render(img, preset, amount, Number.MAX_SAFE_INTEGER);
-  return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no se pudo crear la imagen"))), "image/png"));
+  return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("no se pudo crear la imagen")))), "image/png"));
 }
 
 /** Tira de looks sobre la foto del visor, y la confirmación para aplicarlos. */
@@ -116,29 +117,29 @@ export function LookBar(props: {
       {props.active && (
         <div className="look-confirm">
           <strong>{props.active.label}</strong>
-          <span className="look-hint">Vista previa: la foto aún no cambia.</span>
+          <span className="look-hint">{t("Vista previa: la foto aún no cambia.")}</span>
           <input
             type="range"
             min={0}
             max={100}
             value={props.amount}
-            title={`Intensidad ${props.amount}%`}
-            aria-label="Intensidad del look"
+            title={t("Intensidad {n}%", { n: props.amount })}
+            aria-label={t("Intensidad del look")}
             onChange={(event) => props.onAmount(Number(event.target.value))}
           />
-          <button className="look-ok" disabled={!props.ready || props.busy} onClick={() => props.onSave("copy")} title="Guarda una copia con el look y deja la original intacta">
-            Guardar copia
+          <button className="look-ok" disabled={!props.ready || props.busy} onClick={() => props.onSave("copy")} title={t("Guarda una copia con el look y deja la original intacta")}>
+            {t("Guardar copia")}
           </button>
           {confirmReplace ? (
-            <button className="look-warn" disabled={!props.ready || props.busy} onClick={() => props.onSave("replace")} title="Esto cambia la foto original">
-              ¿Reemplazar la original?
+            <button className="look-warn" disabled={!props.ready || props.busy} onClick={() => props.onSave("replace")} title={t("Esto cambia la foto original")}>
+              {t("¿Reemplazar la original?")}
             </button>
           ) : (
-            <button disabled={!props.ready || props.busy} onClick={() => setConfirmReplace(true)} title="Aplica el look sobre la foto original">
-              Reemplazar…
+            <button disabled={!props.ready || props.busy} onClick={() => setConfirmReplace(true)} title={t("Aplica el look sobre la foto original")}>
+              {t("Reemplazar…")}
             </button>
           )}
-          <button onClick={() => props.onPick(null)}>Cancelar</button>
+          <button onClick={() => props.onPick(null)}>{t("Cancelar")}</button>
         </div>
       )}
       <div className="look-chips">
@@ -146,15 +147,15 @@ export function LookBar(props: {
           <button
             key={p.id}
             className={props.active?.id === p.id ? "on" : ""}
-            title={`Ver el look «${p.label}» (no cambia la foto hasta que lo guardes)`}
+            title={t("Ver el look «{look}» (no cambia la foto hasta que lo guardes)", { look: t(p.label) })}
             onClick={() => props.onPick(props.active?.id === p.id ? null : p)}
           >
             <i style={{ background: `linear-gradient(135deg, ${p.swatch[0]}, ${p.swatch[1]})` }} />
-            {p.label}
+            {t(p.label)}
           </button>
         ))}
-        <button className="look-more" onClick={() => setAll((v) => !v)} title={all ? "Solo los últimos usados" : "Ver todos los looks"}>
-          {all ? "Menos" : "Todos"}
+        <button className="look-more" onClick={() => setAll((v) => !v)} title={all ? t("Solo los últimos usados") : t("Ver todos los looks")}>
+          {all ? t("Menos") : t("Todos")}
         </button>
       </div>
     </div>

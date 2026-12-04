@@ -1,4 +1,5 @@
 /** Marca de agua en canvas: texto con íconos, repetido en diagonal, o una imagen. */
+import { t } from "../i18n";
 import { FLUENT_CHAR } from "./fluentList";
 import { drawLucide, lucideNode } from "./lucideStickers";
 
@@ -152,35 +153,35 @@ function plainGlyph(text: string) {
 }
 
 export const WM_COLOR_ICONS = [
-  { ch: "🔥", tip: "Fuego" },
-  { ch: "❤️", tip: "Corazón" },
-  { ch: "⭐", tip: "Estrella" },
-  { ch: "✨", tip: "Brillos" },
-  { ch: "💎", tip: "Gema" },
-  { ch: "📸", tip: "Cámara" },
-  { ch: "☀️", tip: "Sol" },
-  { ch: "🌙", tip: "Luna" },
-  { ch: "☁️", tip: "Nube" },
-  { ch: "⚡", tip: "Rayo" },
-  { ch: "🌸", tip: "Flor" },
-  { ch: "🌿", tip: "Hoja" },
-  { ch: "👑", tip: "Corona" },
-  { ch: "✅", tip: "Visto" },
-  { ch: "❌", tip: "Cruz" },
-  { ch: "❗", tip: "Alerta" },
-  { ch: "📍", tip: "Pin" },
-  { ch: "🎵", tip: "Nota" },
-  { ch: "🎈", tip: "Globo" },
-  { ch: "🎁", tip: "Regalo" },
-  { ch: "💬", tip: "Mensaje" },
-  { ch: "😀", tip: "Sonrisa" },
-  { ch: "🌈", tip: "Arcoíris" },
-  { ch: "💡", tip: "Idea" },
-  { ch: "💙", tip: "Corazón azul" },
-  { ch: "💚", tip: "Corazón verde" },
-  { ch: "💛", tip: "Corazón amarillo" },
-  { ch: "💜", tip: "Corazón morado" },
-  { ch: "🖤", tip: "Corazón negro" },
+  { ch: "🔥", get tip() { return t("Fuego"); } },
+  { ch: "❤️", get tip() { return t("Corazón"); } },
+  { ch: "⭐", get tip() { return t("Estrella"); } },
+  { ch: "✨", get tip() { return t("Brillos"); } },
+  { ch: "💎", get tip() { return t("Gema"); } },
+  { ch: "📸", get tip() { return t("Cámara"); } },
+  { ch: "☀️", get tip() { return t("Sol"); } },
+  { ch: "🌙", get tip() { return t("Luna"); } },
+  { ch: "☁️", get tip() { return t("Nube"); } },
+  { ch: "⚡", get tip() { return t("Rayo"); } },
+  { ch: "🌸", get tip() { return t("Flor"); } },
+  { ch: "🌿", get tip() { return t("Hoja"); } },
+  { ch: "👑", get tip() { return t("Corona"); } },
+  { ch: "✅", get tip() { return t("Visto"); } },
+  { ch: "❌", get tip() { return t("Cruz"); } },
+  { ch: "❗", get tip() { return t("Alerta"); } },
+  { ch: "📍", get tip() { return t("Pin"); } },
+  { ch: "🎵", get tip() { return t("Nota"); } },
+  { ch: "🎈", get tip() { return t("Globo"); } },
+  { ch: "🎁", get tip() { return t("Regalo"); } },
+  { ch: "💬", get tip() { return t("Mensaje"); } },
+  { ch: "😀", get tip() { return t("Sonrisa"); } },
+  { ch: "🌈", get tip() { return t("Arcoíris"); } },
+  { ch: "💡", get tip() { return t("Idea"); } },
+  { ch: "💙", get tip() { return t("Corazón azul"); } },
+  { ch: "💚", get tip() { return t("Corazón verde"); } },
+  { ch: "💛", get tip() { return t("Corazón amarillo"); } },
+  { ch: "💜", get tip() { return t("Corazón morado"); } },
+  { ch: "🖤", get tip() { return t("Corazón negro"); } },
 ] as const;
 
 const COLOR_KEYS: Record<string, string> = {
@@ -694,16 +695,16 @@ export const RAINBOW_STOPS = ["#ff3b30", "#ff9500", "#ffd60a", "#34c759", "#0a84
 
 /** Degradados multicolor que se pueden elegir además del arcoíris. */
 export const PALETTES: readonly { id: string; name: string; stops: readonly string[] }[] = [
-  { id: "rainbow", name: "Arcoíris", stops: RAINBOW_STOPS },
-  { id: "sunset", name: "Atardecer", stops: ["#ffd60a", "#ff9500", "#ff3b30", "#c2185b", "#6a1b9a"] },
-  { id: "ocean", name: "Océano", stops: ["#b2fff0", "#3ec4e0", "#0a84ff", "#1a3fb0", "#0b1d6b"] },
-  { id: "neon", name: "Neón", stops: ["#39ff14", "#00e5ff", "#ff2bd6", "#ffee00"] },
-  { id: "fire", name: "Fuego", stops: ["#fff3a0", "#ffd60a", "#ff9500", "#ff3b30", "#7a0c0c"] },
-  { id: "forest", name: "Bosque", stops: ["#d4f7a0", "#7bd35a", "#34c759", "#1b7a43", "#0b3d2a"] },
-  { id: "candy", name: "Algodón de azúcar", stops: ["#ffc8dd", "#ff8fc7", "#bde0fe", "#a2d2ff", "#cdb4db"] },
-  { id: "ice", name: "Hielo", stops: ["#ffffff", "#d6f1ff", "#8fd3ff", "#4aa8ff"] },
-  { id: "gold", name: "Oro", stops: ["#fff3b0", "#ffd24a", "#c9962b", "#8a5a0c", "#ffe58a"] },
-  { id: "aurora", name: "Aurora", stops: ["#39ff9c", "#3ec4e0", "#7a5cff", "#ff4fa3"] },
+  { id: "rainbow", get name() { return t("Arcoíris"); }, stops: RAINBOW_STOPS },
+  { id: "sunset", get name() { return t("Atardecer"); }, stops: ["#ffd60a", "#ff9500", "#ff3b30", "#c2185b", "#6a1b9a"] },
+  { id: "ocean", get name() { return t("Océano"); }, stops: ["#b2fff0", "#3ec4e0", "#0a84ff", "#1a3fb0", "#0b1d6b"] },
+  { id: "neon", get name() { return t("Neón"); }, stops: ["#39ff14", "#00e5ff", "#ff2bd6", "#ffee00"] },
+  { id: "fire", get name() { return t("Fuego"); }, stops: ["#fff3a0", "#ffd60a", "#ff9500", "#ff3b30", "#7a0c0c"] },
+  { id: "forest", get name() { return t("Bosque"); }, stops: ["#d4f7a0", "#7bd35a", "#34c759", "#1b7a43", "#0b3d2a"] },
+  { id: "candy", get name() { return t("Algodón de azúcar"); }, stops: ["#ffc8dd", "#ff8fc7", "#bde0fe", "#a2d2ff", "#cdb4db"] },
+  { id: "ice", get name() { return t("Hielo"); }, stops: ["#ffffff", "#d6f1ff", "#8fd3ff", "#4aa8ff"] },
+  { id: "gold", get name() { return t("Oro"); }, stops: ["#fff3b0", "#ffd24a", "#c9962b", "#8a5a0c", "#ffe58a"] },
+  { id: "aurora", get name() { return t("Aurora"); }, stops: ["#39ff9c", "#3ec4e0", "#7a5cff", "#ff4fa3"] },
 ];
 
 /** Paradas de color de una paleta; si el id no existe vale el arcoíris. */

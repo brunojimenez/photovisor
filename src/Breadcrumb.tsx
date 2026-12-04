@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Ellipsis, Monitor } from "lucide-react";
 import { COMPUTER } from "./api";
+import { t } from "./i18n";
 
 type Crumb = { label: string; path: string };
 
@@ -8,7 +9,7 @@ const BS = String.fromCharCode(92);
 
 /** C:UsersyoFotos → [Este equipo] > C: > Users > yo > Fotos, cada tramo con su ruta completa. */
 function crumbsOf(path: string | null): Crumb[] {
-  const out: Crumb[] = [{ label: "Este equipo", path: COMPUTER }];
+  const out: Crumb[] = [{ label: t("Este equipo"), path: COMPUTER }];
   if (!path || path === COMPUTER) return out;
   const parts = path.split(BS).join("/").split("/").filter(Boolean);
   const unc = path.startsWith(BS + BS);
@@ -63,10 +64,10 @@ export function Breadcrumb(props: { path: string | null; onGo: (path: string) =>
   const visible = crumbs.slice(from);
 
   return (
-    <nav className="crumbs" aria-label="Ruta" ref={box}>
+    <nav className="crumbs" aria-label={t("Ruta")} ref={box}>
       {hidden.length > 0 && (
         <span className="crumb-more">
-          <button type="button" className="crumb first" title="Carpetas anteriores" aria-label="Carpetas anteriores" onClick={() => setMore((v) => !v)}>
+          <button type="button" className="crumb first" title={t("Carpetas anteriores")} aria-label={t("Carpetas anteriores")} onClick={() => setMore((v) => !v)}>
             <Ellipsis size={14} strokeWidth={1.75} aria-hidden />
           </button>
           {more && (
@@ -89,7 +90,7 @@ export function Breadcrumb(props: { path: string | null; onGo: (path: string) =>
             type="button"
             data-drop={crumb.path === COMPUTER ? undefined : crumb.path}
             className={`crumb${first ? " first" : ""}${last ? " current" : ""}`}
-            title={crumb.path === COMPUTER ? "Este equipo" : crumb.path}
+            title={crumb.path === COMPUTER ? t("Este equipo") : crumb.path}
             aria-current={last ? "page" : undefined}
             disabled={last}
             onClick={() => props.onGo(crumb.path)}

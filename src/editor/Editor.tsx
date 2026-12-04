@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Aperture, Check, Eraser, Focus, OctagonX, Redo2, Rows3, Undo2, UserRound } from "lucide-react";
 import { type Adjust, ADJUST_ZERO, adjustIdle, type Band, HSL_BANDS, type HslKey, type NumKey } from "./editorAdjust";
@@ -27,12 +28,12 @@ type AiMode = "blur" | "solid" | "replace" | "upscale" | "style";
 const STYLE_CHOICES = [
   { id: "cartoon", label: "Cartoon" },
   { id: "anime", label: "Anime" },
-  { id: "pixar", label: "3D animado" },
-  { id: "comic", label: "Cómic" },
-  { id: "watercolor", label: "Acuarela" },
-  { id: "oil", label: "Óleo" },
-  { id: "sketch", label: "Boceto" },
-  { id: "custom", label: "Otro…" },
+  { id: "pixar", get label() { return t("3D animado"); } },
+  { id: "comic", get label() { return t("Cómic"); } },
+  { id: "watercolor", get label() { return t("Acuarela"); } },
+  { id: "oil", get label() { return t("Óleo"); } },
+  { id: "sketch", get label() { return t("Boceto"); } },
+  { id: "custom", get label() { return t("Otro…"); } },
 ];
 type View = { scale: number; left: number; top: number };
 export type BgFixOpts = {
@@ -46,74 +47,74 @@ export type BgFixOpts = {
 };
 
 const SLIDERS: { key: NumKey; label: string; min?: number; def?: number }[] = [
-  { key: "brightness", label: "Brillo" },
-  { key: "hdr", label: "Exposición" },
-  { key: "contrast", label: "Contraste" },
-  { key: "highlights", label: "Luces" },
-  { key: "shadows", label: "Sombras" },
-  { key: "white", label: "Punto blanco" },
-  { key: "black", label: "Punto negro" },
-  { key: "vignette", label: "Viñeta" },
-  { key: "marco", label: "Marco" },
-  { key: "saturate", label: "Saturación" },
-  { key: "warmth", label: "Calidez" },
-  { key: "tint", label: "Tono" },
-  { key: "skin", label: "Tono piel" },
-  { key: "blue", label: "Tono azul" },
-  { key: "detail", label: "Detalle" },
-  { key: "sharp", label: "Nitidez" },
-  { key: "denoise", label: "Ruido", min: 0 },
-  { key: "chroma", label: "Ruido color", min: 0 },
-  { key: "grain", label: "Grano", min: 0 },
-  { key: "grainSize", label: "Tamaño grano", min: 0, def: 40 },
+  { key: "brightness", get label() { return t("Brillo"); } },
+  { key: "hdr", get label() { return t("Exposición"); } },
+  { key: "contrast", get label() { return t("Contraste"); } },
+  { key: "highlights", get label() { return t("Luces"); } },
+  { key: "shadows", get label() { return t("Sombras"); } },
+  { key: "white", get label() { return t("Punto blanco"); } },
+  { key: "black", get label() { return t("Punto negro"); } },
+  { key: "vignette", get label() { return t("Viñeta"); } },
+  { key: "marco", get label() { return t("Marco"); } },
+  { key: "saturate", get label() { return t("Saturación"); } },
+  { key: "warmth", get label() { return t("Calidez"); } },
+  { key: "tint", get label() { return t("Tono"); } },
+  { key: "skin", get label() { return t("Tono piel"); } },
+  { key: "blue", get label() { return t("Tono azul"); } },
+  { key: "detail", get label() { return t("Detalle"); } },
+  { key: "sharp", get label() { return t("Nitidez"); } },
+  { key: "denoise", get label() { return t("Ruido"); }, min: 0 },
+  { key: "chroma", get label() { return t("Ruido color"); }, min: 0 },
+  { key: "grain", get label() { return t("Grano"); }, min: 0 },
+  { key: "grainSize", get label() { return t("Tamaño grano"); }, min: 0, def: 40 },
 ];
 
 const GROUPS: { title: string; keys: NumKey[] }[] = [
-  { title: "Claro", keys: ["brightness", "hdr", "contrast", "highlights", "shadows", "white", "black", "vignette", "marco"] },
-  { title: "Color", keys: ["saturate", "warmth", "tint", "skin", "blue"] },
-  { title: "Detalle", keys: ["detail", "sharp", "denoise", "chroma", "grain", "grainSize"] },
+  { get title() { return t("Claro"); }, keys: ["brightness", "hdr", "contrast", "highlights", "shadows", "white", "black", "vignette", "marco"] },
+  { get title() { return t("Color"); }, keys: ["saturate", "warmth", "tint", "skin", "blue"] },
+  { get title() { return t("Detalle"); }, keys: ["detail", "sharp", "denoise", "chroma", "grain", "grainSize"] },
 ];
 
 const SIDE_MIN = 280;
 const SIDE_MAX = 560;
 const SIDE_DEF = 380;
 const MARKS: { id: Mark; label: string; tip: string }[] = [
-  { id: "pencil", label: "Lápiz", tip: "Trazo duro. Para recortar lámpara o muralla." },
-  { id: "brush", label: "Pincel", tip: "Borde suave. Para el telón y el degradé." },
-  { id: "eraser", label: "Goma", tip: "Saca pintura. Eso no se rellena." },
+  { id: "pencil", get label() { return t("Lápiz"); }, get tip() { return t("Trazo duro. Para recortar lámpara o muralla."); } },
+  { id: "brush", get label() { return t("Pincel"); }, get tip() { return t("Borde suave. Para el telón y el degradé."); } },
+  { id: "eraser", get label() { return t("Goma"); }, get tip() { return t("Saca pintura. Eso no se rellena."); } },
 ];
 const PAINT_FX: { id: PaintFx; label: string; tip: string }[] = [
-  { id: "blur", label: "Difuminar", tip: "Suaviza solo el trazo. No se guarda hasta que pulses Guardar." },
-  { id: "color", label: "Colorear", tip: "Pinta color sobre la zona. Deshacer saca el trazo." },
-  { id: "pixel", label: "Pixelar", tip: "Agrupa píxeles en la zona pintada." },
-  { id: "clone", label: "Clonar", tip: "Copia textura desde un origen. Shift+clic fija ese origen." },
-  { id: "heal", label: "Reparar", tip: "Quita manchas, polvo o marcas rellenando con la textura de alrededor." },
+  { id: "blur", get label() { return t("Difuminar"); }, get tip() { return t("Suaviza solo el trazo. No se guarda hasta que pulses Guardar."); } },
+  { id: "color", get label() { return t("Colorear"); }, get tip() { return t("Pinta color sobre la zona. Deshacer saca el trazo."); } },
+  { id: "pixel", get label() { return t("Pixelar"); }, get tip() { return t("Agrupa píxeles en la zona pintada."); } },
+  { id: "clone", get label() { return t("Clonar"); }, get tip() { return t("Copia textura desde un origen. Shift+clic fija ese origen."); } },
+  { id: "heal", get label() { return t("Reparar"); }, get tip() { return t("Quita manchas, polvo o marcas rellenando con la textura de alrededor."); } },
 ];
 const PAINT_SWATCHES = [
-  { hex: "#1A1A1A", tip: "Negro" },
-  { hex: "#F4F4F4", tip: "Blanco" },
-  { hex: "#C45C4A", tip: "Rojo" },
-  { hex: "#D4A017", tip: "Amarillo" },
-  { hex: "#3D7A4A", tip: "Verde" },
-  { hex: "#3A6EA5", tip: "Azul" },
+  { hex: "#1A1A1A", get tip() { return t("Negro"); } },
+  { hex: "#F4F4F4", get tip() { return t("Blanco"); } },
+  { hex: "#C45C4A", get tip() { return t("Rojo"); } },
+  { hex: "#D4A017", get tip() { return t("Amarillo"); } },
+  { hex: "#3D7A4A", get tip() { return t("Verde"); } },
+  { hex: "#3A6EA5", get tip() { return t("Azul"); } },
 ];
 const BG_SWATCHES = [
-  { hex: "#D4D4D4", tip: "Estudio" },
-  { hex: "#F4F4F4", tip: "Blanco" },
-  { hex: "#1A1A1A", tip: "Negro" },
-  { hex: "#E8DFD4", tip: "Cálido" },
-  { hex: "#C9D2DC", tip: "Frío" },
+  { hex: "#D4D4D4", get tip() { return t("Estudio"); } },
+  { hex: "#F4F4F4", get tip() { return t("Blanco"); } },
+  { hex: "#1A1A1A", get tip() { return t("Negro"); } },
+  { hex: "#E8DFD4", get tip() { return t("Cálido"); } },
+  { hex: "#C9D2DC", get tip() { return t("Frío"); } },
 ];
 
 
 
 const FILL_ENGINES: { id: string; label: string; note: string }[] = [
-  { id: "local", label: "Clonar", note: "Sin IA: tapa el trazo con el color del telón." },
-  { id: "zimage", label: "Z-Image", note: "Recorta lo pintado, corre el prompt en esa mini foto y pega." },
-  { id: "epicxl", label: "epiCRealism", note: "Igual: prompt solo sobre el recorte. SDXL." },
-  { id: "pony", label: "Pony", note: "Mini foto + prompt · score tags" },
-  { id: "juggernaut", label: "Juggernaut", note: "Mini foto + prompt · colores vivos" },
-  { id: "realvis", label: "RealVis", note: "Mini foto + prompt · look glamour" },
+  { id: "local", get label() { return t("Clonar"); }, get note() { return t("Sin IA: tapa el trazo con el color del telón."); } },
+  { id: "zimage", label: "Z-Image", get note() { return t("Recorta lo pintado, corre el prompt en esa mini foto y pega."); } },
+  { id: "epicxl", label: "epiCRealism", get note() { return t("Igual: prompt solo sobre el recorte. SDXL."); } },
+  { id: "pony", label: "Pony", get note() { return t("Mini foto + prompt · score tags"); } },
+  { id: "juggernaut", label: "Juggernaut", get note() { return t("Mini foto + prompt · colores vivos"); } },
+  { id: "realvis", label: "RealVis", get note() { return t("Mini foto + prompt · look glamour"); } },
 ];
 
 function upscaleMotor(tiled: boolean, faceFix: boolean) {
@@ -923,7 +924,7 @@ export default function Editor({
     setErr("");
     try {
       const found = await onSuggestTilt();
-      if (found === null) setErr("No encontré rectas claras para enderezar. Prueba con el deslizador.");
+      if (found === null) setErr(t("No encontré rectas claras para enderezar. Prueba con el deslizador."));
       else setTilt(Math.max(-45, Math.min(45, flipH !== flipV ? -found : found)));
     } catch (e) {
       setErr(String(e));
@@ -1120,16 +1121,16 @@ export default function Editor({
 
   function exportFillMask(maxFrac = 0.25) {
     const src = maskRef.current;
-    if (!src) throw new Error("no hay marca");
+    if (!src) throw new Error(t("no hay marca"));
     const { width: w, height: h } = src;
     const ctx = src.getContext("2d");
-    if (!ctx) throw new Error("no pude leer la marca");
+    if (!ctx) throw new Error(t("no pude leer la marca"));
     const pix = ctx.getImageData(0, 0, w, h);
     const out = document.createElement("canvas");
     out.width = w;
     out.height = h;
     const octx = out.getContext("2d");
-    if (!octx) throw new Error("no pude exportar la marca");
+    if (!octx) throw new Error(t("no pude exportar la marca"));
     const dst = octx.createImageData(w, h);
     let painted = 0;
     for (let i = 0; i < pix.data.length; i += 4) {
@@ -1139,15 +1140,15 @@ export default function Editor({
       dst.data[i + 3] = 255;
     }
     const frac = painted / (w * h);
-    if (painted < 16) throw new Error("La marca es demasiado chica.");
+    if (painted < 16) throw new Error(t("La marca es demasiado chica."));
     if (frac > maxFrac) {
       throw new Error(
-        `La marca cubre ${Math.round(frac * 100)}% de la foto. Pintá solo el sector a reemplazar (lámpara, borde).`,
+        t("La marca cubre {pct}% de la foto. Pinta solo el sector a reemplazar (lámpara, borde).", { pct: Math.round(frac * 100) }),
       );
     }
     octx.putImageData(dst, 0, 0);
     return new Promise<Blob>((resolve, reject) => {
-      out.toBlob((b) => (b ? resolve(b) : reject(new Error("no pude exportar la máscara"))), "image/png");
+      out.toBlob((b) => (b ? resolve(b) : reject(new Error(t("no pude exportar la máscara")))), "image/png");
     });
   }
 
@@ -1162,17 +1163,17 @@ export default function Editor({
 
   function exportPersonMask() {
     const src = personMaskRef.current;
-    if (!src) return Promise.reject(new Error("no hay máscara"));
+    if (!src) return Promise.reject(new Error(t("no hay máscara")));
     const out = document.createElement("canvas");
     out.width = src.width;
     out.height = src.height;
     const ctx = out.getContext("2d");
-    if (!ctx) return Promise.reject(new Error("no pude exportar la máscara"));
+    if (!ctx) return Promise.reject(new Error(t("no pude exportar la máscara")));
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(src, 0, 0);
     return new Promise<Blob>((resolve, reject) => {
-      out.toBlob((b) => (b ? resolve(b) : reject(new Error("no pude exportar la máscara"))), "image/png");
+      out.toBlob((b) => (b ? resolve(b) : reject(new Error(t("no pude exportar la máscara")))), "image/png");
     });
   }
 
@@ -1206,7 +1207,7 @@ export default function Editor({
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      setErr("No pude leer la máscara de YOLO.");
+      setErr(t("No pude leer la máscara de YOLO."));
     };
     img.src = url;
   }
@@ -1404,7 +1405,7 @@ export default function Editor({
       setReady(true);
     };
     img.onerror = () => {
-      if (!cancelled) setErr("No pude cargar la foto.");
+      if (!cancelled) setErr(t("No pude cargar la foto."));
     };
     (async () => {
       try {
@@ -1549,6 +1550,9 @@ export default function Editor({
     return () => window.removeEventListener("pointerdown", close);
   }, [saveOpen]);
 
+  // Ctrl+S guarda (reemplaza) y Ctrl+Mayús+S guarda una copia, igual que en el editor de video.
+  const saveKeyRef = useRef<(copy: boolean) => void>(() => {});
+
   useEffect(() => {
     const typing = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -1558,6 +1562,11 @@ export default function Editor({
     };
     const onKey = (e: KeyboardEvent) => {
       const list = choicesRef.current;
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        saveKeyRef.current(e.shiftKey);
+        return;
+      }
       if (e.key === "Escape") {
         if (focusCircles.current.length > 0 && !typing(e)) {
           focusKeysRef.current.clear();
@@ -1777,7 +1786,7 @@ export default function Editor({
         return;
       }
       if (paintFxRef.current === "clone" && !cloneOriginRef.current) {
-        setErr("Fijá el origen con Shift+clic o con el botón Origen.");
+        setErr(t("Fija el origen con Shift+clic o con el botón Origen."));
         return;
       }
       if (focusOnRef.current) {
@@ -1823,7 +1832,7 @@ export default function Editor({
       }
       if (toolRef.current === "stick") addPiece("icon", p.x, p.y);
       else if (noteText.trim()) addPiece("text", p.x, p.y);
-      else setErr("Escribí el texto antes de hacer clic en la foto.");
+      else setErr(t("Escribe el texto antes de hacer clic en la foto."));
       return;
     }
     if (toolRef.current !== "crop") {
@@ -1985,14 +1994,14 @@ export default function Editor({
 
   async function exportFull() {
     const img = imgRef.current;
-    if (!img) throw new Error("no hay foto");
+    if (!img) throw new Error(t("no hay foto"));
     const { w: W, h: H } = work();
     const full = raster(img, rot, flipH, flipV, W, H, adj, tilt);
-    if (!full) throw new Error("no pude procesar");
+    if (!full) throw new Error(t("no pude procesar"));
     const octx = full.getContext("2d");
     if (octx && overlayRef.current) octx.drawImage(overlayRef.current, 0, 0, W, H);
     return new Promise<Blob>((resolve, reject) => {
-      full.toBlob((b) => (b ? resolve(b) : reject(new Error("no pude exportar"))), "image/png");
+      full.toBlob((b) => (b ? resolve(b) : reject(new Error(t("no pude exportar")))), "image/png");
     });
   }
 
@@ -2036,7 +2045,7 @@ export default function Editor({
     const img = imgRef.current;
     if (!img || !onInpaint) return;
     if (!maskHasPaint("fill")) {
-      setErr("Elegí Lápiz o Pincel y pintá solo la lámpara o el borde del telón. No pintes a la persona.");
+      setErr(t("Elige Lápiz o Pincel y pinta solo la lámpara o el borde del telón, no a la persona."));
       return;
     }
     const { w: W, h: H } = work();
@@ -2044,11 +2053,11 @@ export default function Editor({
     setErr("");
     try {
       const full = raster(img, rot, flipH, flipV, W, H, adj, tilt);
-      if (!full) throw new Error("no pude procesar");
+      if (!full) throw new Error(t("no pude procesar"));
       const octx = full.getContext("2d");
       if (octx && overlayRef.current) octx.drawImage(overlayRef.current, 0, 0, W, H);
       const image = await new Promise<Blob>((resolve, reject) => {
-        full.toBlob((b) => (b ? resolve(b) : reject(new Error("no pude exportar"))), "image/png");
+        full.toBlob((b) => (b ? resolve(b) : reject(new Error(t("no pude exportar")))), "image/png");
       });
       const maskBlob = await exportFillMask(fillEngine === "local" ? 0.12 : 0.25);
       await onInpaint(image, maskBlob, fillPrompt.trim(), pin, variants, fillEngine);
@@ -2099,14 +2108,14 @@ export default function Editor({
     };
     im.onerror = () => {
       URL.revokeObjectURL(url);
-      setErr("No pude leer esa imagen de marca.");
+      setErr(t("No pude leer esa imagen de marca."));
     };
     im.src = url;
   }
 
   async function exportBlob(scale = outScale, type: "image/png" | "image/jpeg" = "image/png") {
     const img = imgRef.current;
-    if (!img) throw new Error("no hay foto");
+    if (!img) throw new Error(t("no hay foto"));
     const { w: W, h: H } = work();
     // recorte a píxeles enteros: a 1× es una copia exacta, sin suavizado por posiciones con decimales
     const raw = clampCrop(crop, W, H);
@@ -2120,7 +2129,7 @@ export default function Editor({
     };
     await new Promise((r) => requestAnimationFrame(r));
     const full = raster(img, rot, flipH, flipV, W, H, adj, tilt);
-    if (!full) throw new Error("no pude procesar");
+    if (!full) throw new Error(t("no pude procesar"));
     const octx = full.getContext("2d");
     if (octx && overlayRef.current) octx.drawImage(overlayRef.current, 0, 0, W, H);
     const dw = Math.max(1, Math.round(c.w * scale));
@@ -2129,21 +2138,21 @@ export default function Editor({
     out.width = dw;
     out.height = dh;
     const ctx = out.getContext("2d");
-    if (!ctx) throw new Error("no pude exportar");
+    if (!ctx) throw new Error(t("no pude exportar"));
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(full, c.x, c.y, c.w, c.h, 0, 0, dw, dh);
     blitMark(ctx, dw, dh, c);
     blitPieces(ctx, dw, dh, c);
     return new Promise<Blob>((resolve, reject) => {
-      out.toBlob((b) => (b ? resolve(b) : reject(new Error("no pude exportar"))), type, type === "image/jpeg" ? 0.97 : undefined);
+      out.toBlob((b) => (b ? resolve(b) : reject(new Error(t("no pude exportar")))), type, type === "image/jpeg" ? 0.97 : undefined);
     });
   }
 
   async function applyStyle() {
     if (!onStylize) return;
     if (styleId === "custom" && !stylePrompt.trim()) {
-      setErr("Escribe el estilo que quieres.");
+      setErr(t("Escribe el estilo que quieres."));
       return;
     }
     setBusy(true);
@@ -2174,6 +2183,10 @@ export default function Editor({
     }
   }
 
+  saveKeyRef.current = (copy) => {
+    if (ready && !busy) void save(copy || (local && !folderSave) ? "copy" : "replace");
+  };
+
   async function save(mode: "copy" | "replace") {
     setSaveOpen(false);
     setBusy(true);
@@ -2198,7 +2211,7 @@ export default function Editor({
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       setBusy(false);
     } catch (e) {
-      setErr("No pude copiar al portapapeles. " + String(e));
+      setErr(t("No pude copiar al portapapeles. ") + String(e));
       setBusy(false);
     }
   }
@@ -2220,7 +2233,7 @@ export default function Editor({
       {err && (
         <div className="banner" role="alert">
           <span>{err}</span>
-          <button type="button" title="Cerrar" aria-label="Cerrar" onClick={() => setErr("")}>×</button>
+          <button type="button" title={t("Cerrar")} aria-label={t("Cerrar")} onClick={() => setErr("")}>×</button>
         </div>
       )}
       <div className="editor-body">
@@ -2269,9 +2282,9 @@ export default function Editor({
           )}
           <button
             type="button"
-            className="editor-back"
-            title="Volver (Esc)"
-            aria-label="Volver"
+            className="editor-back neon-ring"
+            title={t("Volver (Esc)")}
+            aria-label={t("Volver")}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={onCancel}
           >
@@ -2294,14 +2307,14 @@ export default function Editor({
             </div>
           )}
           {caption && <div className="editor-caption" title={caption}>{caption}</div>}
-          {compare && <div className="editor-compare-tag">Original</div>}
+          {compare && <div className="editor-compare-tag">{t("Original")}</div>}
           {ready && (
             <div className="editor-stage-tools" onPointerDown={(e) => e.stopPropagation()}>
             <button
               type="button"
               className={`editor-compare-btn ${compare ? "on" : ""}`}
-              title="Mantén pulsado para ver el original (Espacio)"
-              aria-label="Ver original"
+              title={t("Mantén pulsado para ver el original (Espacio)")}
+              aria-label={t("Ver original")}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -2314,26 +2327,26 @@ export default function Editor({
               onPointerCancel={() => setCompare(false)}
             >
               <GlyphIcon name="eye" size={16} />
-              <span>Original</span>
+              <span>{t("Original")}</span>
             </button>
               <button
                 type="button"
                 className={`editor-compare-btn editor-keys-btn ${keysOpen ? "on" : ""}`}
-                title="Atajos de teclado"
-                aria-label="Atajos de teclado"
+                title={t("Atajos de teclado")}
+                aria-label={t("Atajos de teclado")}
                 onClick={() => setKeysOpen((v) => !v)}
               >
                 ?
               </button>
               {keysOpen && (
                 <dl className="editor-keys">
-                  <dt>Espacio (mantener)</dt><dd>ver el original</dd>
-                  <dt>Rueda · + · −</dt><dd>zoom</dd>
-                  <dt>0</dt><dd>ajustar a la ventana</dd>
-                  <dt>Ctrl+Z · Ctrl+Y</dt><dd>deshacer · rehacer</dd>
-                  <dt>[ · ]</dt><dd>grosor del pincel</dd>
-                  <dt>B · P · E</dt><dd>pincel · lápiz · goma (máscara de IA)</dd>
-                  <dt>Esc</dt><dd>volver</dd>
+                  <dt>{t("Espacio (mantener)")}</dt><dd>{t("ver el original")}</dd>
+                  <dt>{t("Rueda · + · −")}</dt><dd>{t("zoom")}</dd>
+                  <dt>0</dt><dd>{t("ajustar a la ventana")}</dd>
+                  <dt>Ctrl+Z · Ctrl+Y</dt><dd>{t("deshacer · rehacer")}</dd>
+                  <dt>[ · ]</dt><dd>{t("grosor del pincel")}</dd>
+                  <dt>B · P · E</dt><dd>{t("pincel · lápiz · goma (máscara de IA)")}</dd>
+                  <dt>Esc</dt><dd>{t("volver")}</dd>
                 </dl>
               )}
             </div>
@@ -2341,17 +2354,17 @@ export default function Editor({
           {pending && (
             <div className="editor-console" onPointerDown={(e) => e.stopPropagation()}>
               <div className="editor-console-head">
-                <b>{pendingLabel || "Generando…"}</b>
+                <b>{pendingLabel || t("Generando…")}</b>
                 <button
                   type="button"
                   className="editor-console-cancel"
                   onClick={() => onCancelJob?.()}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
               </div>
               <pre ref={logBox} className="editor-console-log">
-                {liveLog.filter(Boolean).join("\n") || "Enviando a ComfyUI…"}
+                {liveLog.filter(Boolean).join("\n") || t("Enviando a ComfyUI…")}
               </pre>
             </div>
           )}
@@ -2376,42 +2389,42 @@ export default function Editor({
                   className="btn-send"
                   onClick={() => choices[choicePick] && onPickChoice?.(choices[choicePick].id)}
                 >
-                  Usar la {choicePick + 1}
+                  {t("Usar la {n}", { n: choicePick + 1 })}
                 </button>
                 <button type="button" className="btn-ghost" onClick={() => onDismissChoices?.()}>
-                  Seguir con la original
+                  {t("Seguir con la original")}
                 </button>
               </div>
-              <p className="hint">Clic o tecla 1 / 2 / 3. La elegida queda en el editor.</p>
+              <p className="hint">{t("Clic o tecla 1 / 2 / 3. La elegida queda en el editor.")}</p>
             </div>
           )}
           <div className="editor-zoom" onPointerDown={(e) => e.stopPropagation()}>
-            <button type="button" className={`editor-zoom-sq ${zoomPct === 100 ? "on" : ""}`} title="Tamaño real 100%" onClick={() => fitTo("100")}>
+            <button type="button" className={`editor-zoom-sq ${zoomPct === 100 ? "on" : ""}`} title={t("Tamaño real 100%")} onClick={() => fitTo("100")}>
               1:1
             </button>
-            <button type="button" className="editor-zoom-sq" title="Ajuste vertical (alto de la ventana)" onClick={() => fitTo("v")}>
+            <button type="button" className="editor-zoom-sq" title={t("Ajuste vertical (alto de la ventana)")} onClick={() => fitTo("v")}>
               <GlyphIcon name="fitv" size={14} />
             </button>
-            <button type="button" className="editor-zoom-sq" title="Ajuste horizontal (ancho de la ventana)" onClick={() => fitTo("h")}>
+            <button type="button" className="editor-zoom-sq" title={t("Ajuste horizontal (ancho de la ventana)")} onClick={() => fitTo("h")}>
               <GlyphIcon name="fith" size={14} />
             </button>
-            <button type="button" className="editor-zoom-sq" title="Ajustar a la ventana (0)" onClick={centerFit}>
+            <button type="button" className="editor-zoom-sq" title={t("Ajustar a la ventana (0)")} onClick={centerFit}>
               <GlyphIcon name="fitbox" size={14} />
             </button>
             <span className="editor-zoom-sep" aria-hidden />
-            <button type="button" className="editor-zoom-sq" title="Girar 90° a la izquierda" aria-label="Girar a la izquierda" onClick={() => turn(-90)}>
+            <button type="button" className="editor-zoom-sq" title={t("Girar 90° a la izquierda")} aria-label={t("Girar a la izquierda")} onClick={() => turn(-90)}>
               <GlyphIcon name="rotl" size={16} />
             </button>
-            <button type="button" className="editor-zoom-sq" title="Girar 90° a la derecha" aria-label="Girar a la derecha" onClick={() => turn(90)}>
+            <button type="button" className="editor-zoom-sq" title={t("Girar 90° a la derecha")} aria-label={t("Girar a la derecha")} onClick={() => turn(90)}>
               <GlyphIcon name="rotr" size={16} />
             </button>
             <span className="editor-zoom-sep" aria-hidden />
-            <button type="button" className="editor-zoom-btn" title="Alejar (−)" onClick={() => zoomBy(1 / 1.2)}>
+            <button type="button" className="editor-zoom-btn" title={t("Alejar (−)")} onClick={() => zoomBy(1 / 1.2)}>
               −
             </button>
             <select
               className="editor-zoom-pct"
-              title="Zoom"
+              title={t("Zoom")}
               value={zoomPct === fitPct ? "fit" : String(zoomPct)}
               onChange={(e) => {
                 if (e.target.value === "fit") centerFit();
@@ -2426,7 +2439,7 @@ export default function Editor({
               ))}
               {![25, 50, 75, 100, 150, 200].includes(zoomPct) && zoomPct !== fitPct && <option value={String(zoomPct)}>{zoomPct}%</option>}
             </select>
-            <button type="button" className="editor-zoom-btn" title="Acercar (+)" onClick={() => zoomBy(1.2)}>
+            <button type="button" className="editor-zoom-btn" title={t("Acercar (+)")} onClick={() => zoomBy(1.2)}>
               +
             </button>
           </div>
@@ -2434,7 +2447,7 @@ export default function Editor({
         <aside className="editor-side" style={{ width: sideW, flex: `0 0 ${sideW}px` }}>
           <div
             className="split split-x editor-split"
-            title="Arrastrar para cambiar el ancho · doble clic restaura"
+            title={t("Arrastrar para cambiar el ancho · doble clic restaura")}
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -2461,47 +2474,47 @@ export default function Editor({
           {!local && !folderSave && (
             <label className="editor-pin">
               <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />
-              usar como referencia
+              {t("usar como referencia")}
             </label>
           )}
           {pending && pendingLabel && <p className="hint editor-job">{pendingLabel}</p>}
           <div className="editor-actions">
               <div className="editor-save">
                 {local && !folderSave ? (
-                  <button type="button" className="btn-send" title="Descargar PNG" disabled={!ready || busy} onClick={() => void save("copy")}>
+                  <button type="button" className="btn-send neon-ring" title={t("Descargar PNG")} disabled={!ready || busy} onClick={() => void save("copy")}>
                     <GlyphIcon name="download" size={16} />
-                    {busy ? "Guardando…" : "Descargar"}
+                    {busy ? t("Guardando…") : t("Descargar")}
                   </button>
                 ) : (
                   <>
-                    <button type="button" className="btn-send" title="Guardar (reemplaza el original)" disabled={!ready || busy} onClick={() => void save("replace")}>
+                    <button type="button" className="btn-send neon-ring" title={t("Guardar, reemplaza el original · Ctrl+S")} disabled={!ready || busy} onClick={() => void save("replace")}>
                       <GlyphIcon name="save" size={16} />
-                      {busy ? "Guardando…" : "Guardar"}
+                      {busy ? t("Guardando…") : t("Guardar")}
                     </button>
-                    <button type="button" className="btn-ghost editor-ico-btn" title="Guardar como copia" aria-label="Guardar como copia" disabled={!ready || busy} onClick={() => void save("copy")}>
+                    <button type="button" className="btn-ghost editor-ico-btn" title={t("Guardar como copia · Ctrl+Mayús+S")} aria-label={t("Guardar como copia")} disabled={!ready || busy} onClick={() => void save("copy")}>
                       <GlyphIcon name="savecopy" size={18} />
                     </button>
                   </>
                 )}
-                <button type="button" className="btn-ghost editor-ico-btn" title="Copiar al portapapeles" aria-label="Copiar al portapapeles" disabled={!ready || busy} onClick={() => void copyClip()}>
+                <button type="button" className="btn-ghost editor-ico-btn" title={t("Copiar al portapapeles")} aria-label={t("Copiar al portapapeles")} disabled={!ready || busy} onClick={() => void copyClip()}>
                   <GlyphIcon name="clipboard" size={18} />
                 </button>
               </div>
               {pending && onCancelJob && (
-                <button type="button" className="btn-ghost" title="Cortar el trabajo en ComfyUI" onClick={onCancelJob}>
+                <button type="button" className="btn-ghost" title={t("Cortar el trabajo en ComfyUI")} onClick={onCancelJob}>
                   <OctagonX size={15} aria-hidden />
-                  Cortar
+                  {t("editor|Cortar")}
                 </button>
               )}
               <span className="editor-save-size">
-              Al guardar {Math.round(c.w)}×{Math.round(c.h)}
+              {t("Al guardar")}{" "}{Math.round(c.w)}×{Math.round(c.h)}
               {outScale !== 1 ? ` → ${Math.round(c.w * outScale)}×${Math.round(c.h * outScale)}` : ""}
             </span>
               <div
                 className="editor-seg editor-scale-seg"
                 role="group"
-                aria-label="Escala al guardar"
-                title={`Escala del PNG al guardar. No usa IA.${local ? " La marca entra en el archivo." : " Para agrandar de verdad, IA → Ampliar."}`}
+                aria-label={t("Escala al guardar")}
+                title={t("Escala del PNG al guardar. No usa IA.") + (local ? t(" La marca entra en el archivo.") : t(" Para agrandar de verdad, IA → Ampliar."))}
               >
                 {[1, 1.5, 2].map((s) => (
                   <button key={s} type="button" className={outScale === s ? "on" : ""} onClick={() => setOutScale(s)}>
@@ -2509,26 +2522,26 @@ export default function Editor({
                   </button>
                 ))}
               </div>
-              <button type="button" className="btn-ghost editor-ico-btn editor-reset" title="Restablecer" aria-label="Restablecer" disabled={busy} onClick={resetAll}>
+              <button type="button" className="btn-ghost editor-ico-btn editor-reset" title={t("Restablecer")} aria-label={t("Restablecer")} disabled={busy} onClick={resetAll}>
                 <GlyphIcon name="reset" size={18} />
               </button>
             </div>
           <div className="editor-side-main">
             <div className="editor-tools">
-              <button type="button" className={`btn-ghost ${tool === "adjust" ? "on" : ""}`} title="Ajustar" aria-label="Ajustar" onClick={() => setTool("adjust")}>
+              <button type="button" className={`btn-ghost ${tool === "adjust" ? "on" : ""}`} title={t("editor|Ajustar")} aria-label={t("editor|Ajustar")} onClick={() => setTool("adjust")}>
                 <GlyphIcon name="tools" size={20} />
               </button>
-              <button type="button" className={`btn-ghost ${tool === "curves" ? "on" : ""}`} title="Curvas y niveles" aria-label="Curvas" onClick={() => setTool("curves")}>
+              <button type="button" className={`btn-ghost ${tool === "curves" ? "on" : ""}`} title={t("Curvas y niveles")} aria-label={t("Curvas")} onClick={() => setTool("curves")}>
                 <GlyphIcon name="curves" size={20} />
-                {toneLuts(adj.curves, adj.levels) !== null && <i className="tab-dot" aria-label="con cambios" />}
+                {toneLuts(adj.curves, adj.levels) !== null && <i className="tab-dot" aria-label={t("con cambios")} />}
               </button>
-              <button type="button" className={`btn-ghost ${tool === "crop" ? "on" : ""}`} title="Posición (recortar, girar y voltear)" aria-label="Posición" onClick={() => setTool("crop")}>
+              <button type="button" className={`btn-ghost ${tool === "crop" ? "on" : ""}`} title={t("Posición (recortar, girar y voltear)")} aria-label={t("Posición")} onClick={() => setTool("crop")}>
                 <GlyphIcon name="crop" size={20} />
               </button>
               <button
                 type="button"
                 className={`btn-ghost ${tool === "paint" ? "on" : ""}`}
-                title="Pincel" aria-label="Pincel"
+                title={t("Pincel")} aria-label={t("Pincel")}
                 onClick={() => {
                   setTool("paint");
                   ensureOverlay();
@@ -2537,16 +2550,16 @@ export default function Editor({
               >
                 <GlyphIcon name="paint" size={20} />
               </button>
-              <button type="button" className={`btn-ghost ${tool === "stick" ? "on" : ""}`} title="Íconos sobre la foto" aria-label="Íconos" onClick={() => setTool("stick")}>
+              <button type="button" className={`btn-ghost ${tool === "stick" ? "on" : ""}`} title={t("Íconos sobre la foto")} aria-label={t("Íconos")} onClick={() => setTool("stick")}>
                 <GlyphIcon name="stick" size={20} />
               </button>
-              <button type="button" className={`btn-ghost ${tool === "text" ? "on" : ""}`} title="Texto" aria-label="Texto" onClick={() => setTool("text")}>
+              <button type="button" className={`btn-ghost ${tool === "text" ? "on" : ""}`} title={t("Texto")} aria-label={t("Texto")} onClick={() => setTool("text")}>
                 <GlyphIcon name="text" size={20} />
               </button>
               <button
                 type="button"
                 className={`btn-ghost ${tool === "wm" ? "on" : ""}`}
-                title="Marca de agua" aria-label="Marca de agua"
+                title={t("Marca de agua")} aria-label={t("Marca de agua")}
                 onClick={() => setTool("wm")}
               >
                 <GlyphIcon name="wm" size={20} />
@@ -2555,7 +2568,7 @@ export default function Editor({
               <button
                 type="button"
                 className={`btn-ghost ${tool === "fill" ? "on" : ""}`}
-                title="Editar con IA" aria-label="IA"
+                title={t("Editar con IA")} aria-label={t("IA")}
                 onClick={() => {
                   setTool("fill");
                   ensureMask();
@@ -2568,22 +2581,22 @@ export default function Editor({
             </div>
             {tool === "adjust" ? (
               <>
-                <Card title="Looks">
+                <Card title={t("Looks")}>
                   <div className="editor-looks">
                     <button
                       type="button"
                       className={`editor-look ${presetId === "" ? "on" : ""}`}
-                      title="Quitar el look y volver a tus ajustes"
+                      title={t("Quitar el look y volver a tus ajustes")}
                       onClick={() => chooseLook("")}
                     >
-                      Ninguno
+                      {t("Ninguno")}
                     </button>
                     {(allLooks ? PRESETS : quickLooks).map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         className={`editor-look ${presetId === p.id ? "on" : ""}`}
-                        title={`${p.label}: reemplaza tus ajustes (Ninguno los recupera)`}
+                        title={t("{look}: reemplaza tus ajustes (Ninguno los recupera)", { look: p.label })}
                         onClick={() => chooseLook(p.id)}
                       >
                         <i style={{ background: `linear-gradient(135deg, ${p.swatch[0]}, ${p.swatch[1]})` }} />
@@ -2593,23 +2606,23 @@ export default function Editor({
                     <button
                       type="button"
                       className="editor-look editor-look-more"
-                      title={allLooks ? "Mostrar solo los últimos usados" : "Ver todos los looks"}
+                      title={allLooks ? t("Mostrar solo los últimos usados") : t("Ver todos los looks")}
                       onClick={() => setAllLooks((v) => !v)}
                     >
-                      {allLooks ? "Menos" : "Todos"}
+                      {allLooks ? t("Menos") : t("Todos")}
                     </button>
                   </div>
-                  {presetId && <SliderRow icon="power" label="Intensidad" value={presetAmt} min={0} max={100} def={100} onChange={setLookAmount} />}
+                  {presetId && <SliderRow icon="power" label={t("Intensidad")} value={presetAmt} min={0} max={100} def={100} onChange={setLookAmount} />}
                 </Card>
                 {GROUPS.map((g) => (
                   <Card key={g.title} title={g.title} action={g.title === "Color" ? (<button
                           type="button"
                           className={`editor-eyedrop ${wbPick ? "on" : ""}`}
-                          title="Balance de blancos: pulsa y haz clic en algo que deba ser gris o blanco"
+                          title={t("Balance de blancos: pulsa y haz clic en algo que deba ser gris o blanco")}
                           onClick={() => setWbPick((v) => !v)}
                         >
                           <GlyphIcon name="eyedrop" size={14} />
-                          {wbPick ? "Haz clic en la foto" : "Cuentagotas"}
+                          {wbPick ? t("Haz clic en la foto") : t("Cuentagotas")}
                         </button>) : undefined}>
                     {g.keys.map((key) => {
                       const s = SLIDERS.find((x) => x.key === key);
@@ -2628,8 +2641,8 @@ export default function Editor({
                     })}
                   </Card>
                 ))}
-                <Card title="Color por tono">
-                    <div className="editor-hsl-dots" role="group" aria-label="Tono a ajustar">
+                <Card title={t("Color por tono")}>
+                    <div className="editor-hsl-dots" role="group" aria-label={t("Tono a ajustar")}>
                       {HSL_BANDS.map((band) => {
                         const touched = (["h", "s", "l"] as const).some((k) => adj[`${k}_${band.id}` as HslKey] !== 0);
                         return (
@@ -2645,22 +2658,22 @@ export default function Editor({
                         );
                       })}
                     </div>
-                    <SliderRow icon="tint" label="Tono" value={adj[`h_${hslBand}` as HslKey]} min={-100} max={100} def={0} hint="Desplaza el color hacia el vecino" onChange={(n) => setAdjKey(`h_${hslBand}` as HslKey, n)} />
-                    <SliderRow icon="saturate" label="Saturación" value={adj[`s_${hslBand}` as HslKey]} min={-100} max={100} def={0} onChange={(n) => setAdjKey(`s_${hslBand}` as HslKey, n)} />
-                    <SliderRow icon="brightness" label="Luminosidad" value={adj[`l_${hslBand}` as HslKey]} min={-100} max={100} def={0} onChange={(n) => setAdjKey(`l_${hslBand}` as HslKey, n)} />
+                    <SliderRow icon="tint" label={t("Tono")} value={adj[`h_${hslBand}` as HslKey]} min={-100} max={100} def={0} hint={t("Desplaza el color hacia el vecino")} onChange={(n) => setAdjKey(`h_${hslBand}` as HslKey, n)} />
+                    <SliderRow icon="saturate" label={t("Saturación")} value={adj[`s_${hslBand}` as HslKey]} min={-100} max={100} def={0} onChange={(n) => setAdjKey(`s_${hslBand}` as HslKey, n)} />
+                    <SliderRow icon="brightness" label={t("Luminosidad")} value={adj[`l_${hslBand}` as HslKey]} min={-100} max={100} def={0} onChange={(n) => setAdjKey(`l_${hslBand}` as HslKey, n)} />
                 </Card>
                 <p className="hint">
-                  Viñeta y marco: izquierda blanco, centro nada, derecha negro. Rueda: zoom.
+                  {t("Viñeta y marco: izquierda blanco, centro nada, derecha negro. Rueda: zoom.")}
                 </p>
               </>
             ) : tool === "curves" ? (
               <>
                 <Card
-                  title="Curvas"
+                  title={t("Curvas")}
                   action={
                     adj.curves ? (
-                      <button type="button" className="editor-eyedrop" title="Volver las curvas a la diagonal" onClick={() => setCurves({})}>
-                        Restablecer
+                      <button type="button" className="editor-eyedrop" title={t("Volver las curvas a la diagonal")} onClick={() => setCurves({})}>
+                        {t("Restablecer")}
                       </button>
                     ) : undefined
                   }
@@ -2668,35 +2681,35 @@ export default function Editor({
                   <CurveEditor curves={adj.curves} histogram={histo} onChange={setCurves} />
                 </Card>
                 <Card
-                  title="Niveles"
+                  title={t("Niveles")}
                   action={
                     <>
-                      <button type="button" className="editor-eyedrop" disabled={!histo} title="Ajusta negro y blanco a los extremos reales de la foto" onClick={autoLevelsNow}>
-                        Auto
+                      <button type="button" className="editor-eyedrop" disabled={!histo} title={t("Ajusta negro y blanco a los extremos reales de la foto")} onClick={autoLevelsNow}>
+                        {t("Auto")}
                       </button>
                       {!levelsIdle(adj.levels) && (
-                        <button type="button" className="editor-eyedrop" title="Volver los niveles a su valor original" onClick={() => setLevels({ ...LEVELS_ZERO })}>
-                          Restablecer
+                        <button type="button" className="editor-eyedrop" title={t("Volver los niveles a su valor original")} onClick={() => setLevels({ ...LEVELS_ZERO })}>
+                          {t("Restablecer")}
                         </button>
                       )}
                     </>
                   }
                 >
-                  <SliderRow icon="black" label="Negro" value={adj.levels?.inBlack ?? 0} min={0} max={254} def={0} hint="Todo lo que esté bajo este valor queda negro puro" onChange={(n) => setLevels({ inBlack: n, inWhite: Math.max(n + 1, adj.levels?.inWhite ?? 255) })} />
-                  <SliderRow icon="brightness" label="Medios" value={Math.round((adj.levels?.gamma ?? 1) * 100)} min={10} max={300} def={100} fmt={(n) => (n / 100).toFixed(2)} hint="Más de 1 aclara los medios tonos; menos de 1 los oscurece" onChange={(n) => setLevels({ gamma: n / 100 })} />
-                  <SliderRow icon="white" label="Blanco" value={adj.levels?.inWhite ?? 255} min={1} max={255} def={255} hint="Todo lo que esté sobre este valor queda blanco puro" onChange={(n) => setLevels({ inWhite: n, inBlack: Math.min(n - 1, adj.levels?.inBlack ?? 0) })} />
-                  <SliderRow icon="black" label="Salida negro" value={adj.levels?.outBlack ?? 0} min={0} max={255} def={0} hint="Sube el negro: da un look lavado, tipo película" onChange={(n) => setLevels({ outBlack: n })} />
-                  <SliderRow icon="white" label="Salida blanco" value={adj.levels?.outWhite ?? 255} min={0} max={255} def={255} hint="Baja el blanco: evita blancos quemados" onChange={(n) => setLevels({ outWhite: n })} />
+                  <SliderRow icon="black" label={t("Negro")} value={adj.levels?.inBlack ?? 0} min={0} max={254} def={0} hint={t("Todo lo que esté bajo este valor queda negro puro")} onChange={(n) => setLevels({ inBlack: n, inWhite: Math.max(n + 1, adj.levels?.inWhite ?? 255) })} />
+                  <SliderRow icon="brightness" label={t("Medios")} value={Math.round((adj.levels?.gamma ?? 1) * 100)} min={10} max={300} def={100} fmt={(n) => (n / 100).toFixed(2)} hint={t("Más de 1 aclara los medios tonos; menos de 1 los oscurece")} onChange={(n) => setLevels({ gamma: n / 100 })} />
+                  <SliderRow icon="white" label={t("Blanco")} value={adj.levels?.inWhite ?? 255} min={1} max={255} def={255} hint={t("Todo lo que esté sobre este valor queda blanco puro")} onChange={(n) => setLevels({ inWhite: n, inBlack: Math.min(n - 1, adj.levels?.inBlack ?? 0) })} />
+                  <SliderRow icon="black" label={t("Salida negro")} value={adj.levels?.outBlack ?? 0} min={0} max={255} def={0} hint={t("Sube el negro: da un look lavado, tipo película")} onChange={(n) => setLevels({ outBlack: n })} />
+                  <SliderRow icon="white" label={t("Salida blanco")} value={adj.levels?.outWhite ?? 255} min={0} max={255} def={255} hint={t("Baja el blanco: evita blancos quemados")} onChange={(n) => setLevels({ outWhite: n })} />
                 </Card>
               </>
             ) : tool === "crop" ? (
               <>
-                <Card title="Recorte">
+                <Card title={t("Recorte")}>
                 <div className="editor-places">
                   {(
                     [
-                      [-1, "Original"],
-                      [0, "Libre"],
+                      [-1, t("Original")],
+                      [0, t("Libre")],
                       [1, "1:1"],
                       [4 / 5, "4:5"],
                       [5 / 4, "5:4"],
@@ -2722,44 +2735,44 @@ export default function Editor({
                       {label}
                     </button>
                   ))}
-                  <button type="button" title="Cambiar entre horizontal y vertical" onClick={swapCropOrientation}>
-                    ⇄ Girar
+                  <button type="button" title={t("Cambiar entre horizontal y vertical")} onClick={swapCropOrientation}>
+                    {t("⇄ Girar")}
                   </button>
                 </div>
-                <p className="hint">Arrastrá los bordes del recuadro. Con una proporción elegida, se mantiene al tirar; «Libre» la suelta.</p>
+                <p className="hint">{t("Arrastra los bordes del recuadro.")}</p>
                 </Card>
-                <Card title="Giro">
+                <Card title={t("Giro")}>
                 <div className="editor-rotate-grid" style={{ marginBottom: 10 }}>
-                    <button type="button" className="btn-ghost" title="Girar 90° a la izquierda" onClick={() => turn(-90)}>
+                    <button type="button" className="btn-ghost" title={t("Girar 90° a la izquierda")} onClick={() => turn(-90)}>
                       <GlyphIcon name="rotl" size={22} />
                     </button>
-                    <button type="button" className="btn-ghost" title="Girar 90° a la derecha" onClick={() => turn(90)}>
+                    <button type="button" className="btn-ghost" title={t("Girar 90° a la derecha")} onClick={() => turn(90)}>
                       <GlyphIcon name="rotr" size={22} />
                     </button>
-                    <button type="button" className={`btn-ghost ${flipH ? "on" : ""}`} title="Voltear horizontal" onClick={() => setFlipH((v) => !v)}>
+                    <button type="button" className={`btn-ghost ${flipH ? "on" : ""}`} title={t("Voltear horizontal")} onClick={() => setFlipH((v) => !v)}>
                       <GlyphIcon name="fliph" size={22} />
                     </button>
-                    <button type="button" className={`btn-ghost ${flipV ? "on" : ""}`} title="Voltear vertical" onClick={() => setFlipV((v) => !v)}>
+                    <button type="button" className={`btn-ghost ${flipV ? "on" : ""}`} title={t("Voltear vertical")} onClick={() => setFlipV((v) => !v)}>
                       <GlyphIcon name="flipv" size={22} />
                     </button>
                   </div>
-                <OptRow label="Ángulo" value={tilt} min={-45} max={45} def={0} onChange={setTilt} />
+                <OptRow label={t("Ángulo")} value={tilt} min={-45} max={45} def={0} onChange={setTilt} />
                 <div className="editor-undo" style={{ marginTop: 10 }}>
                   {onSuggestTilt && (
-                    <button type="button" className="btn-ghost" disabled={autoBusy || !ready} title="Detecta el horizonte o las verticales y endereza la foto" onClick={() => void autoStraighten()}>
-                      {autoBusy ? "Buscando…" : "Auto"}
+                    <button type="button" className="btn-ghost" disabled={autoBusy || !ready} title={t("Detecta el horizonte o las verticales y endereza la foto")} onClick={() => void autoStraighten()}>
+                      {autoBusy ? t("Buscando…") : t("Auto")}
                     </button>
                   )}
                   <button type="button" className="btn-ghost" onClick={() => setTilt(0)}>
-                    Centrar
+                    {t("Centrar")}
                   </button>
                 </div>
-                <p className="hint">Gira de 90° en 90°, voltea o ajusta el horizonte con el ángulo. Los bordes se recortan un poco para no dejar huecos.</p>
+                <p className="hint">{t("Gira de 90° en 90°, voltea o ajusta el horizonte con el ángulo. Los bordes se recortan un poco para no dejar huecos.")}</p>
                 </Card>
               </>
             ) : tool === "paint" ? (
               <>
-                <Card title="Efecto">
+                <Card title={t("Efecto")}>
                 <div className="editor-bgmodes editor-fx">
                   {PAINT_FX.map((fx) => (
                     <button
@@ -2782,96 +2795,96 @@ export default function Editor({
                       style={{ marginTop: 8 }}
                       onClick={() => setClonePick((v) => !v)}
                     >
-                      {cloneOn ? "Cambiar origen" : "Fijar origen"}
+                      {cloneOn ? t("Cambiar origen") : t("Fijar origen")}
                     </button>
                     <p className="hint">
                       {cloneOn
-                        ? "Origen listo. Pintá para copiar esa zona. Shift+clic lo mueve."
-                        : "Shift+clic en la foto, o este botón y después un clic, marca de dónde se copia."}
+                        ? t("Pinta para copiar. Shift+clic mueve el origen.")
+                        : t("Shift+clic en la foto marca de dónde se copia.")}
                     </p>
                   </>
                 )}
                 </Card>
                 <div className="editor-card">
-                  <p className="editor-card-title">Trazo</p>
+                  <p className="editor-card-title">{t("Trazo")}</p>
                   {paintFx !== "clone" && (
-                    <div className="editor-seg" role="group" aria-label="Acción del pincel">
+                    <div className="editor-seg" role="group" aria-label={t("Acción del pincel")}>
                       <button
                         type="button"
                         className={mark !== "eraser" ? "on" : ""}
-                        title="Pinta el efecto. El borde se regula con Dureza."
+                        title={t("Pinta el efecto. El borde se regula con Dureza.")}
                         onClick={() => setMark(mark === "eraser" ? "pencil" : mark)}
                       >
                         <GlyphIcon name="brush" size={14} />
-                        Pintar
+                        {t("Pintar")}
                       </button>
-                      <button type="button" className={mark === "eraser" ? "on" : ""} title="Saca el trazo. No toca el original." onClick={() => setMark("eraser")}>
+                      <button type="button" className={mark === "eraser" ? "on" : ""} title={t("Saca el trazo. No toca el original.")} onClick={() => setMark("eraser")}>
                         <GlyphIcon name="eraser" size={14} />
-                        Borrar
+                        {t("editor|Borrar")}
                       </button>
                     </div>
                   )}
-                  <OptRow label="Grosor" value={brush} min={4} max={brushMax} def={36} onChange={setBrush} />
+                  <OptRow label={t("Grosor")} value={brush} min={4} max={brushMax} def={36} onChange={setBrush} />
                   {paintFx !== "clone" && paintFx !== "heal" && (
-                    <OptRow label="Intensidad" value={paintStrength} min={10} max={100} def={50} onChange={setPaintStrength} />
+                    <OptRow label={t("Intensidad")} value={paintStrength} min={10} max={100} def={50} onChange={setPaintStrength} />
                   )}
                 </div>
                 {(paintFx === "blur" || paintFx === "pixel" || paintFx === "color") && (
-                  <Card title="Foco">
+                  <Card title={t("Foco")}>
                     <button
                       type="button"
                       className={`focus-toggle ${focusOn ? "on" : ""}`}
                       aria-pressed={focusOn}
                       onClick={() => setFocusOn((v) => !v)}
-                      title="Deja zonas circulares nítidas y aplica el efecto en el resto (o al revés)"
+                      title={t("Deja zonas circulares nítidas y aplica el efecto en el resto (o al revés)")}
                     >
                       <Focus size={18} strokeWidth={1.75} aria-hidden />
                       <span>
-                        <b>{focusOn ? "Foco activado" : "Activar foco"}</b>
-                        <small>{focusOn ? (focusEl ? "Arrastrá de una esquina a la opuesta" : "Arrastrá desde el centro hacia afuera") : "Zonas nítidas, efecto en el resto"}</small>
+                        <b>{focusOn ? t("Foco activado") : t("Activar foco")}</b>
+                        <small>{focusOn ? (focusEl ? t("Arrastra de esquina a esquina") : t("Arrastra desde el centro")) : t("Zonas nítidas, efecto en el resto")}</small>
                       </span>
                     </button>
                     {focusOn && (
                       <>
-                        <div className="editor-seg" role="group" aria-label="Dónde va el efecto">
-                          <button type="button" className={!focusInside ? "on" : ""} onClick={() => changeFocusInside(false)} title="El círculo queda nítido y el resto lleva el efecto">
-                            Efecto afuera
+                        <div className="editor-seg" role="group" aria-label={t("Dónde va el efecto")}>
+                          <button type="button" className={!focusInside ? "on" : ""} onClick={() => changeFocusInside(false)} title={t("El círculo queda nítido y el resto lleva el efecto")}>
+                            {t("Efecto afuera")}
                           </button>
-                          <button type="button" className={focusInside ? "on" : ""} onClick={() => changeFocusInside(true)} title="El efecto va dentro del círculo">
-                            Efecto adentro
-                          </button>
-                        </div>
-                        <div className="editor-seg" role="group" aria-label="Forma de la zona">
-                          <button type="button" className={!focusEl ? "on" : ""} onClick={() => changeFocusEl(false)} title="Se arrastra desde el centro hacia afuera">
-                            Círculo
-                          </button>
-                          <button type="button" className={focusEl ? "on" : ""} onClick={() => changeFocusEl(true)} title="Se arrastra de una esquina a la opuesta">
-                            Elipse
+                          <button type="button" className={focusInside ? "on" : ""} onClick={() => changeFocusInside(true)} title={t("El efecto va dentro del círculo")}>
+                            {t("Efecto adentro")}
                           </button>
                         </div>
-                        <OptRow label="Tamaño" value={Math.round(focusK * 100)} min={20} max={300} def={100} onChange={changeFocusK} hint="Agranda o achica todos los círculos marcados, antes de aplicar" />
-                        <OptRow label="Borde suave" value={focusSoft} min={0} max={100} def={45} onChange={changeFocusSoft} hint="Qué tan gradual es la transición entre la zona nítida y el efecto" />
-                        <p className="hint">Arrastrá una zona para moverla, su borde para cambiarle el tamaño, clic derecho para quitarla. Shift+arrastrar crea una nueva encima. Línea blanca: borde; azul: inicio de la transición.</p>
+                        <div className="editor-seg" role="group" aria-label={t("Forma de la zona")}>
+                          <button type="button" className={!focusEl ? "on" : ""} onClick={() => changeFocusEl(false)} title={t("Se arrastra desde el centro hacia afuera")}>
+                            {t("Círculo")}
+                          </button>
+                          <button type="button" className={focusEl ? "on" : ""} onClick={() => changeFocusEl(true)} title={t("Se arrastra de una esquina a la opuesta")}>
+                            {t("Elipse")}
+                          </button>
+                        </div>
+                        <OptRow label={t("Tamaño")} value={Math.round(focusK * 100)} min={20} max={300} def={100} onChange={changeFocusK} hint={t("Agranda o achica todos los círculos marcados, antes de aplicar")} />
+                        <OptRow label={t("Borde suave")} value={focusSoft} min={0} max={100} def={45} onChange={changeFocusSoft} hint={t("Qué tan gradual es la transición entre la zona nítida y el efecto")} />
+                        <p className="hint" title={t("Arrastra el borde para el tamaño · clic derecho la quita · Shift+arrastrar crea otra · blanco: borde, azul: transición")}>{t("Arrastra una zona para moverla.")}</p>
                         <div className="focus-actions">
-                          <button type="button" className="btn-ghost" onClick={focusVignette} title="Centro nítido y bordes con el efecto">
+                          <button type="button" className="btn-ghost" onClick={focusVignette} title={t("Centro nítido y bordes con el efecto")}>
                             <Aperture size={15} aria-hidden />
-                            Viñeta
+                            {t("Viñeta")}
                           </button>
-                          <button type="button" className="btn-ghost" onClick={() => focusPreset("portrait")} title="Elipse vertical al centro: la persona nítida y el fondo con el efecto">
+                          <button type="button" className="btn-ghost" onClick={() => focusPreset("portrait")} title={t("Elipse vertical al centro: la persona nítida y el fondo con el efecto")}>
                             <UserRound size={15} aria-hidden />
-                            Retrato
+                            {t("Retrato")}
                           </button>
-                          <button type="button" className="btn-ghost" onClick={() => focusPreset("band")} title="Banda horizontal nítida, arriba y abajo con el efecto (efecto miniatura)">
+                          <button type="button" className="btn-ghost" onClick={() => focusPreset("band")} title={t("Banda horizontal nítida, arriba y abajo con el efecto (efecto miniatura)")}>
                             <Rows3 size={15} aria-hidden />
-                            Miniatura
+                            {t("Miniatura")}
                           </button>
-                          <button type="button" className="btn-ghost" disabled={focusN === 0} onClick={clearFocus} title="Quitar todas las zonas (Esc)">
+                          <button type="button" className="btn-ghost" disabled={focusN === 0} onClick={clearFocus} title={t("Quitar todas las zonas (Esc)")}>
                             <Eraser size={15} aria-hidden />
-                            Limpiar
+                            {t("Limpiar")}
                           </button>
-                          <button type="button" className="btn-send focus-apply" disabled={focusN === 0} onClick={applyFocus} title="Aplicar (Enter)">
+                          <button type="button" className="btn-send focus-apply" disabled={focusN === 0} onClick={applyFocus} title={t("Aplicar (Enter)")}>
                             <Check size={15} aria-hidden />
-                            Aplicar{focusN > 0 ? ` (${focusN})` : ""}
+                            {t("Aplicar")}{focusN > 0 ? ` (${focusN})` : ""}
                           </button>
                         </div>
                       </>
@@ -2880,19 +2893,19 @@ export default function Editor({
                 )}
                 {paintFx !== "clone" && (
                   <div className="editor-card">
-                    <p className="editor-card-title">Borde del pincel</p>
-                    <div className="editor-seg" role="group" aria-label="Tipo de borde">
-                      {([["Duro", 100], ["Suave", 50], ["Difuso", 15]] as const).map(([label, v]) => (
-                        <button key={label} type="button" className={hardness === v ? "on" : ""} title={`Bordes ${label.toLowerCase()}`} onClick={() => setHardness(v)}>
+                    <p className="editor-card-title">{t("Borde del pincel")}</p>
+                    <div className="editor-seg" role="group" aria-label={t("Tipo de borde")}>
+                      {([[t("Duro"), 100], [t("Suave"), 50], [t("Difuso"), 15]] as const).map(([label, v]) => (
+                        <button key={label} type="button" className={hardness === v ? "on" : ""} title={t("Bordes {kind}", { kind: label.toLowerCase() })} onClick={() => setHardness(v)}>
                           {label}
                         </button>
                       ))}
                     </div>
-                    <OptRow label="Dureza" value={hardness} min={0} max={100} def={50} onChange={setHardness} />
+                    <OptRow label={t("Dureza")} value={hardness} min={0} max={100} def={50} onChange={setHardness} />
                   </div>
                 )}
                 {paintFx === "color" && mark !== "eraser" && (
-                  <Card title="Color" action={<b className="editor-hex">{paintColor}</b>}><div className="editor-swatches">
+                  <Card title={t("Color")} action={<b className="editor-hex">{paintColor}</b>}><div className="editor-swatches">
                       {PAINT_SWATCHES.map((s) => (
                         <button
                           key={s.hex}
@@ -2907,7 +2920,7 @@ export default function Editor({
                         type="color"
                         className="editor-color"
                         value={/^#[0-9a-fA-F]{6}$/.test(paintColor) ? paintColor : "#1A1A1A"}
-                        title="Color libre"
+                        title={t("Color libre")}
                         onChange={(e) => setPaintColor(e.target.value)}
                       />
                     </div></Card>
@@ -2915,27 +2928,27 @@ export default function Editor({
                 <div className="editor-undo">
                   <button type="button" className="btn-ghost" disabled={!canUndo || busy} onClick={undoPaint}>
                     <Undo2 size={15} aria-hidden />
-                    Deshacer
+                    {t("Deshacer")}
                   </button>
                   <button type="button" className="btn-ghost" disabled={!canRedo || busy} onClick={redoPaint}>
                     <Redo2 size={15} aria-hidden />
-                    Rehacer
+                    {t("Rehacer")}
                   </button>
                 </div>
                 <p className="hint">
-                  El trazo no se graba solo. Deshacer (Ctrl+Z) saca el último. Espacio = original. Guardar fija los cambios.
+                  {t("El trazo no se graba solo. Deshacer (Ctrl+Z) saca el último. Espacio = original. Guardar fija los cambios.")}
                 </p>
               </>
             ) : tool === "stick" ? (
               <>
                 <IconBrowser isOn={(ch) => stickIcon === ch} onPick={pickStickIcon} ink={{ look: stickLook, c1: stickColor, c2: stickColor2, palette: stickPalette }} />
-                <Card title="Color y estilo">
+                <Card title={t("Color y estilo")}>
                   <LookPicker look={stickLook} color={stickColor} color2={stickColor2} palette={stickPalette} onChange={patchStick} />
-                  {stickIcon.startsWith("fe:") && <p className="hint">Los emojis ya traen sus colores; esto vale para los íconos de trazo y del pack.</p>}
+                  {stickIcon.startsWith("fe:") && <p className="hint">{t("Los emojis ya traen sus colores; esto vale para los íconos de trazo y del pack.")}</p>}
                 </Card>
-                <Card title="Tamaño">
+                <Card title={t("Tamaño")}>
                 <OptRow
-                  label="Tamaño"
+                  label={t("Tamaño")}
                   value={pieces.find((p) => p.id === pieceId)?.size ?? pieceSize}
                   min={16}
                   max={280}
@@ -2948,7 +2961,7 @@ export default function Editor({
                   }}
                 />
                 <OptRow
-                  label="Giro"
+                  label={t("Giro")}
                   value={pieces.find((p) => p.id === pieceId)?.rot ?? pieceRot}
                   min={-180}
                   max={180}
@@ -2973,23 +2986,23 @@ export default function Editor({
                       setPieceId(0);
                     }}
                   >
-                    Quitar
+                    {t("Quitar")}
                   </button>
-                  <button type="button" className="btn-ghost" disabled={pieceUndoN === 0} title="Deshacer (Ctrl+Z)" onClick={undoPieces}>
+                  <button type="button" className="btn-ghost" disabled={pieceUndoN === 0} title={t("Deshacer (Ctrl+Z)")} onClick={undoPieces}>
                     <Undo2 size={15} aria-hidden />
-                    Deshacer
+                    {t("Deshacer")}
                   </button>
                 </div>
-                <p className="hint">Clic en la foto lo deja ahí. Arrastrá para moverlo. Otro clic agrega otro.</p>
+                <p className="hint">{t("Clic en la foto para ponerlo; arrastra para moverlo.")}</p>
               </>
             ) : tool === "text" ? (
               <>
-                <Card title="Texto">
+                <Card title={t("Texto")}>
 <input
                   className="editor-wm-text"
                   value={noteText}
                   maxLength={80}
-                  placeholder="Una frase"
+                  placeholder={t("Una frase")}
                   onChange={(e) => {
                     const text = e.target.value;
                     setNoteText(text);
@@ -3001,8 +3014,8 @@ export default function Editor({
                 />
                 <select
                   className="editor-font"
-                  title="Fuente"
-                  aria-label="Fuente"
+                  title={t("Fuente")}
+                  aria-label={t("Fuente")}
                   value={noteFont}
                   onChange={(e) => {
                     const font = e.target.value;
@@ -3023,12 +3036,12 @@ export default function Editor({
                   onPick={pickNoteIcon}
                   ink={{ look: noteLook, c1: noteColor, c2: noteColor2, palette: notePalette }}
                 />
-<Card title="Color y estilo">
+<Card title={t("Color y estilo")}>
                   <LookPicker look={noteLook} color={noteColor} color2={noteColor2} palette={notePalette} onChange={patchNote} />
 </Card>
-                <Card title="Tamaño">
+                <Card title={t("Tamaño")}>
                 <OptRow
-                  label="Tamaño"
+                  label={t("Tamaño")}
                   value={pieces.find((p) => p.id === pieceId)?.size ?? pieceSize}
                   min={16}
                   max={280}
@@ -3041,7 +3054,7 @@ export default function Editor({
                   }}
                 />
                 <OptRow
-                  label="Giro"
+                  label={t("Giro")}
                   value={pieces.find((p) => p.id === pieceId)?.rot ?? pieceRot}
                   min={-180}
                   max={180}
@@ -3066,70 +3079,70 @@ export default function Editor({
                       setPieceId(0);
                     }}
                   >
-                    Quitar
+                    {t("Quitar")}
                   </button>
-                  <button type="button" className="btn-ghost" disabled={pieceUndoN === 0} title="Deshacer (Ctrl+Z)" onClick={undoPieces}>
+                  <button type="button" className="btn-ghost" disabled={pieceUndoN === 0} title={t("Deshacer (Ctrl+Z)")} onClick={undoPieces}>
                     <Undo2 size={15} aria-hidden />
-                    Deshacer
+                    {t("Deshacer")}
                   </button>
                 </div>
-                <p className="hint">Escribí y hacé clic en la foto. No se repite: es un texto suelto, no la marca.</p>
+                <p className="hint">{t("Escribe y haz clic en la foto.")}</p>
               </>
             ) : tool === "wm" ? (
               <>
                 <WatermarkDesigner wm={wm} setWm={setWm} fileName={wmFileName} onPickImage={pickWmImage} />
                 <p className="hint">
-                  No entra al trabajo de IA. Solo al PNG que guardás. Espacio muestra la foto sin marca.
+                  {t("Solo va en lo que guardas, no en la IA. Espacio muestra la foto sin marca.")}
                 </p>
               </>
             ) : (
               <>
-                <Card title="Editar con IA">
+                <Card title={t("Editar con IA")}>
                 <div className="editor-motor">
                   <b>
                     {aiMode === "replace"
                       ? FILL_ENGINES.find((e) => e.id === fillEngine)?.label || "Z-Image"
                       : aiMode === "blur"
-                        ? "Sin sampler · YOLO + desenfoque"
+                        ? t("Sin sampler · YOLO + desenfoque")
                         : aiMode === "solid"
-                          ? "Sin sampler · YOLO + color"
+                          ? t("Sin sampler · YOLO + color")
                           : aiMode === "style"
-                            ? "Flux Kontext · estilo por instrucción"
+                            ? t("Flux Kontext · estilo por instrucción")
                             : upscaleMotor(upTiled, upFaceFix)}
                   </b>
                     {aiMode === "replace"
                       ? FILL_ENGINES.find((e) => e.id === fillEngine)?.note ||
-                      "Recorta lo pintado y corre el prompt en esa mini foto."
+                      t("Recorta lo pintado y corre el prompt en esa mini foto.")
                     : aiMode === "upscale"
                       ? upTiled
-                        ? "Tiled agranda con teselas Z-Image (2–5 min). FaceFix retoca la cara antes."
+                        ? t("Tiled agranda con teselas Z-Image (2–5 min). FaceFix retoca la cara antes.")
                         : upFaceFix
-                          ? "FaceFix en la cara y UltraSharp para agrandar. Más rápido que Tiled."
-                          : "Solo 4×-UltraSharp + lanczos. Rápido, menos detalle."
+                          ? t("FaceFix en la cara y UltraSharp para agrandar. Más rápido que Tiled.")
+                          : t("Solo 4×-UltraSharp + lanczos. Rápido, menos detalle.")
                       : aiMode === "style"
-                        ? "Redibuja la foto completa en otro estilo. Tarda unos minutos y sale a ~1 megapíxel."
-                        : "No redibuja a la persona. Detectá, retocá la máscara y aplicá."}
+                        ? t("Redibuja la foto completa en otro estilo. Tarda unos minutos y sale a ~1 megapíxel.")
+                        : t("No redibuja a la persona. Detecta, retoca la máscara y aplica.")}
                 </div>
                 <div className="editor-bgmodes editor-fx">
                   <button type="button" className={aiMode === "blur" ? "on" : ""} onClick={() => setAiMode("blur")}>
                     <span className="editor-bgico"><GlyphIcon name="blur" size={18} /></span>
-                    Desenfocar
+                    {t("Desenfocar")}
                   </button>
                   <button type="button" className={aiMode === "solid" ? "on" : ""} onClick={() => setAiMode("solid")}>
                     <span className="editor-bgico"><GlyphIcon name="solid" size={18} /></span>
-                    Quitar
+                    {t("Quitar")}
                   </button>
                   <button type="button" className={aiMode === "replace" ? "on" : ""} onClick={() => setAiMode("replace")}>
                     <span className="editor-bgico"><GlyphIcon name="replace" size={18} /></span>
-                    Reemplazar
+                    {t("Reemplazar")}
                   </button>
                   <button type="button" className={aiMode === "upscale" ? "on" : ""} onClick={() => setAiMode("upscale")}>
                     <span className="editor-bgico"><GlyphIcon name="upscale" size={18} /></span>
-                    Ampliar
+                    {t("Ampliar")}
                   </button>
                   <button type="button" className={aiMode === "style" ? "on" : ""} onClick={() => setAiMode("style")}>
                     <span className="editor-bgico"><GlyphIcon name="style" size={18} /></span>
-                    Estilo
+                    {t("Estilo")}
                   </button>
                 </div>
                 </Card>
@@ -3141,47 +3154,47 @@ export default function Editor({
                       disabled={!ready || busy || !onDetect}
                       onClick={() => void detectPerson()}
                     >
-                      {busy && pending ? "Esperando…" : busy ? "Detectando…" : "Detectar persona"}
+                      {busy && pending ? t("Esperando…") : busy ? t("Detectando…") : t("Detectar persona")}
                     </button>
-                    <Card title="Pincel de máscara (verde = se queda)">
+                    <Card title={t("Pincel de máscara (verde = se queda)")}>
                     <div className="editor-seg">
                       {MARKS.map((m) => (
                         <button
                           key={m.id}
                           type="button"
                           className={mark === m.id ? "on" : ""}
-                          title={m.id === "eraser" ? "Restar de la persona (pasa a fondo)" : "Sumar a la persona"}
+                          title={m.id === "eraser" ? t("Restar de la persona (pasa a fondo)") : t("Sumar a la persona")}
                           onClick={() => setMark(m.id)}
                         >
                           <GlyphIcon name={m.id} size={14} />
-                          {m.id === "eraser" ? "Restar" : m.id === "brush" ? "Suave" : "Sumar"}
+                          {m.id === "eraser" ? t("Restar") : m.id === "brush" ? t("Suave") : t("Sumar")}
                         </button>
                       ))}
                     </div>
-                    <OptRow label="Grosor" value={brush} min={4} max={brushMax} def={36} onChange={setBrush} />
+                    <OptRow label={t("Grosor")} value={brush} min={4} max={brushMax} def={36} onChange={setBrush} />
                     <div className="editor-tools" style={{ marginTop: 12 }}>
                       <button type="button" className="btn-ghost" onClick={clearMask}>
                         <Eraser size={15} aria-hidden />
-                        Limpiar máscara
+                        {t("Limpiar máscara")}
                       </button>
                     </div>
 </Card>
                     <div className="editor-card">
-                      <p className="editor-card-title">Máscara</p>
-                      <OptRow label="Margen" value={bgMargin} min={-40} max={60} hint="Izquierda recorta el recorte; derecha guarda más pelo y hombros." onChange={setBgMargin} />
-                      <OptRow label="Pluma" value={bgFeather} min={0} max={50} hint="Borde duro o suave entre persona y fondo." onChange={setBgFeather} />
-                      <OptRow label="Detección" value={bgDetect} min={15} max={70} hint="Más alto = solo el cuerpo claro. Más bajo = incluye pelo y manos." onChange={setBgDetect} />
+                      <p className="editor-card-title">{t("Máscara")}</p>
+                      <OptRow label={t("Margen")} value={bgMargin} min={-40} max={60} hint={t("Izquierda recorta el recorte; derecha guarda más pelo y hombros.")} onChange={setBgMargin} />
+                      <OptRow label={t("Pluma")} value={bgFeather} min={0} max={50} hint={t("Borde duro o suave entre persona y fondo.")} onChange={setBgFeather} />
+                      <OptRow label={t("Detección")} value={bgDetect} min={15} max={70} hint={t("Más alto = solo el cuerpo claro. Más bajo = incluye pelo y manos.")} onChange={setBgDetect} />
                     </div>
                     <p className="hint">
-                      Detectar pinta a la persona en verde. Lápiz suma, goma resta. Si no detectás, YOLO corre al aplicar.
+                      {t("Detectar pinta a la persona en verde. Lápiz suma, goma resta.")}
                     </p>
                   </>
                 )}
                 {aiMode === "blur" && (
                   <>
-                    <OptRow label="Intensidad" value={blurAmt} min={20} max={100} onChange={setBlurAmt} />
+                    <OptRow label={t("Intensidad")} value={blurAmt} min={20} max={100} onChange={setBlurAmt} />
                     <p className="hint">
-                      Detecta a la persona y difumina lámparas, telón y muralla. Ella no se redibuja.
+                      {t("Detecta a la persona y difumina lámparas, telón y muralla. Ella no se redibuja.")}
                     </p>
                     <button
                       type="button"
@@ -3189,13 +3202,13 @@ export default function Editor({
                       disabled={!ready || busy || !onBgFix || Boolean(choices?.length)}
                       onClick={() => void applyBg("blur")}
                     >
-                      {busy ? "Desenfocando…" : "Desenfocar fondo"}
+                      {busy ? t("Desenfocando…") : t("Desenfocar fondo")}
                     </button>
                   </>
                 )}
                 {aiMode === "solid" && (
                   <>
-                    <Card title="Color de fondo" action={<b className="editor-hex">{bgColor}</b>}><div className="editor-swatches">
+                    <Card title={t("Color de fondo")} action={<b className="editor-hex">{bgColor}</b>}><div className="editor-swatches">
                       {BG_SWATCHES.map((s) => (
                         <button
                           key={s.hex}
@@ -3210,24 +3223,24 @@ export default function Editor({
                         type="color"
                         className="editor-color"
                         value={/^#[0-9a-fA-F]{6}$/.test(bgColor) ? bgColor : "#D4D4D4"}
-                        title="Color libre"
+                        title={t("Color libre")}
                         onChange={(e) => setBgColor(e.target.value)}
                       />
                     </div></Card>
-                    <p className="hint">Detecta a la persona y deja un fondo liso. Sin inventar escena.</p>
+                    <p className="hint">{t("Detecta a la persona y deja un fondo liso. Sin inventar escena.")}</p>
                     <button
                       type="button"
                       className="btn-send editor-fill-go"
                       disabled={!ready || busy || !onBgFix || Boolean(choices?.length)}
                       onClick={() => void applyBg("solid")}
                     >
-                      {busy ? "Quitando…" : "Quitar fondo"}
+                      {busy ? t("Quitando…") : t("Quitar fondo")}
                     </button>
                   </>
                 )}
                 {aiMode === "replace" && (
                   <>
-                    <Card title="Motor del parche"><div className="editor-engines">
+                    <Card title={t("Motor del parche")}><div className="editor-engines">
                       {FILL_ENGINES.map((e) => (
                         <button
                           key={e.id}
@@ -3242,10 +3255,10 @@ export default function Editor({
                     </div></Card>
                     <p className="hint">
                       {fillEngine === "local"
-                        ? "Pintá solo la lámpara o el borde. El trazo se tapa con el color del telón."
-                        : "Pintá el sector. Eso se recorta como una foto nueva, se genera con el prompt y se pega. El resto no entra al modelo."}
+                        ? t("Pinta solo la lámpara o el borde.")
+                        : t("Pinta el sector a regenerar con el prompt.")}
                     </p>
-                    <Card title="Pincel (solo lo pintado)">
+                    <Card title={t("Pincel (solo lo pintado)")}>
                     <div className="editor-seg">
                       {MARKS.map((m) => (
                         <button
@@ -3260,23 +3273,23 @@ export default function Editor({
                         </button>
                       ))}
                     </div>
-                    <OptRow label="Grosor" value={brush} min={4} max={brushMax} def={36} onChange={setBrush} />
+                    <OptRow label={t("Grosor")} value={brush} min={4} max={brushMax} def={36} onChange={setBrush} />
                     <div className="editor-tools" style={{ marginTop: 12 }}>
                       <button type="button" className="btn-ghost" onClick={clearMask}>
                         <Eraser size={15} aria-hidden />
-                        Limpiar marca
+                        {t("Limpiar marca")}
                       </button>
                     </div>
 </Card>
                     {fillEngine !== "local" && (
                       <>
-                        <Card title="Qué poner en la zona"><textarea
+                        <Card title={t("Qué poner en la zona")}><textarea
                           className="editor-fill-prompt"
                           rows={4}
                           value={fillPrompt}
                           onChange={(e) => setFillPrompt(e.target.value)}
                         /></Card>
-                        <Card title="Variantes" action={<b className="editor-hex">×{variants}</b>}><div className="editor-scales">
+                        <Card title={t("Variantes")} action={<b className="editor-hex">×{variants}</b>}><div className="editor-scales">
                           {[1, 2, 3].map((n) => (
                             <button key={n} type="button" className={variants === n ? "on" : ""} onClick={() => setVariants(n)}>
                               {n}
@@ -3291,40 +3304,40 @@ export default function Editor({
                       disabled={!ready || busy || !onInpaint || Boolean(choices?.length)}
                       onClick={() => void fillZone()}
                     >
-                      {busy ? "Generando…" : fillEngine === "local" ? "Clonar zona" : "Generar parche"}
+                      {busy ? t("Generando…") : fillEngine === "local" ? t("Clonar zona") : t("Generar parche")}
                     </button>
                   </>
                 )}
                 {aiMode === "style" && (
                   <>
-                    <Card title="Estilo">
+                    <Card title={t("Estilo")}>
                       <StyleTiles items={STYLE_CHOICES} value={styleId} thumbs={styleThumbs} onPick={setStyleId} />
                       {styleId === "custom" && (
                         <input
                           className="editor-wm-text"
                           value={stylePrompt}
                           maxLength={120}
-                          placeholder="Ej.: grabado japonés ukiyo-e"
+                          placeholder={t("Ej.: grabado japonés ukiyo-e")}
                           onChange={(e) => setStylePrompt(e.target.value)}
                         />
                       )}
                     </Card>
-                    <Card title="Ajustes">
+                    <Card title={t("Ajustes")}>
                       <SliderRow
                         icon="power"
-                        label="Fuerza"
+                        label={t("Fuerza")}
                         value={styleGuidance}
                         min={1.5}
                         max={4.5}
                         step={0.1}
                         def={2.5}
                         fmt={(n) => n.toFixed(1)}
-                        hint="Más alto sigue más el estilo pedido; más bajo conserva más la foto"
+                        hint={t("Más alto sigue más el estilo pedido; más bajo conserva más la foto")}
                         onChange={setStyleGuidance}
                       />
                     </Card>
-                    <Card title="Variantes" action={<b className="editor-hex">×{styleCount}</b>}>
-                      <div className="editor-seg" role="group" aria-label="Variantes">
+                    <Card title={t("Variantes")} action={<b className="editor-hex">×{styleCount}</b>}>
+                      <div className="editor-seg" role="group" aria-label={t("Variantes")}>
                         {[1, 2].map((n) => (
                           <button key={n} type="button" className={styleCount === n ? "on" : ""} onClick={() => setStyleCount(n)}>
                             {n}
@@ -3333,8 +3346,7 @@ export default function Editor({
                       </div>
                     </Card>
                     <p className="hint">
-                      Usa Flux Kontext en ComfyUI. La foto sale a ~1 megapíxel (después puedes ampliarla en «Ampliar») y las caras
-                      pueden cambiar un poco. 
+                      {t("Usa Flux Kontext en ComfyUI. La foto sale a ~1 megapíxel (después puedes ampliarla en «Ampliar») y las caras pueden cambiar un poco.")} 
                     </p>
                     <button
                       type="button"
@@ -3342,7 +3354,7 @@ export default function Editor({
                       disabled={!ready || busy || !onStylize || Boolean(choices?.length)}
                       onClick={() => void applyStyle()}
                     >
-                      {busy ? "Generando…" : "Aplicar estilo"}
+                      {busy ? t("Generando…") : t("Aplicar estilo")}
                     </button>
                   </>
                 )}
@@ -3353,7 +3365,7 @@ export default function Editor({
                         ? `${Math.round(c.w)}×${Math.round(c.h)} → ${Math.round(c.w * upScale)}×${Math.round(c.h * upScale)}`
                         : ""}
                     </p>
-                    <Card title="Factor" action={<b className="editor-hex">×{upScale}</b>}><div className="editor-scales">
+                    <Card title={t("Factor")} action={<b className="editor-hex">×{upScale}</b>}><div className="editor-scales">
                       {[1, 1.5, 2, 3, 4].map((s) => (
                         <button
                           key={s}
@@ -3367,16 +3379,16 @@ export default function Editor({
                     </div></Card>
                     <p className="hint">
                       {upScale === 1
-                        ? "×1 no agranda: solo FaceFix (o no hace nada si FaceFix está apagado)."
+                        ? t("×1 no agranda: solo FaceFix (o no hace nada si FaceFix está apagado).")
                         : upScale >= 3
-                          ? "×3/×4: más teselas, más tiempo. En 12 GB Tiled suele entrar; UltraSharp a ×4 puede ir justo."
-                          : "×2 es el equilibrio en esta PC (832×1216 → 1664×2432). ×1.5 si querés menos espera."}
+                          ? t("×3/×4: más teselas, más tiempo. En 12 GB Tiled suele entrar; UltraSharp a ×4 puede ir justo.")
+                          : t("×2 es el equilibrio en esta PC (832×1216 → 1664×2432). ×1.5 si quieres menos espera.")}
                     </p>
-                    <Card title="Opciones"><div className="editor-engines">
+                    <Card title={t("Opciones")}><div className="editor-engines">
                       <button
                         type="button"
                         className={upTiled ? "on" : ""}
-                        title="Ultimate SD Upscale con Z-Image. Más lento, más textura."
+                        title={t("Ultimate SD Upscale con Z-Image. Más lento, más textura.")}
                         onClick={() => setUpTiled((v) => !v)}
                       >
                         Tiled
@@ -3384,7 +3396,7 @@ export default function Editor({
                       <button
                         type="button"
                         className={upFaceFix ? "on" : ""}
-                        title="FaceDetailer sobre la cara a tamaño original, antes de agrandar."
+                        title={t("FaceDetailer sobre la cara a tamaño original, antes de agrandar.")}
                         onClick={() => setUpFaceFix((v) => !v)}
                       >
                         FaceFix
@@ -3392,33 +3404,32 @@ export default function Editor({
                     </div></Card>
                     <p className="hint">
                       {upTiled && upFaceFix
-                        ? "Los dos: cara retocada y teselas. 2–5 min."
+                        ? t("Los dos: cara retocada y teselas. 2–5 min.")
                         : upTiled
-                          ? "Solo teselas Z-Image. Sin retoque de cara."
+                          ? t("Solo teselas Z-Image. Sin retoque de cara.")
                           : upFaceFix
-                            ? "Cara retocada + UltraSharp. Sin teselas."
-                            : "Ninguno: UltraSharp solo. Segundos, menos detalle."}
+                            ? t("Cara retocada + UltraSharp. Sin teselas.")
+                            : t("Ninguno: UltraSharp solo. Segundos, menos detalle.")}
                     </p>
                     <details className="adv">
-                      <summary>Avanzado</summary>
+                      <summary>{t("Avanzado")}</summary>
                       {upFaceFix && (
                         <>
                           <SliderRow icon="power" label="FaceFix" value={upFfDenoise} min={0.1} max={0.5} step={0.05} fmt={(n) => n.toFixed(2)} onChange={setUpFfDenoise} />
-                          <p className="hint">Cuánto redibuja Z-Image la cara. 0.25–0.35 natural. Más alto = granos.</p>
+                          <p className="hint">{t("Cuánto redibuja Z-Image la cara. 0.25–0.35 natural. Más alto = granos.")}</p>
                         </>
                       )}
                       {upTiled && (
                         <>
                           <SliderRow icon="power" label="Tiled" value={upTiledDenoise} min={0} max={0.5} step={0.05} fmt={(n) => n.toFixed(2)} onChange={setUpTiledDenoise} />
-                          <p className="hint">0 = solo UltraSharp (sin redibujar teselas). 0.3 = Z-Image pinta cada baldosa.</p>
+                          <p className="hint">{t("0 = solo UltraSharp (sin redibujar teselas). 0.3 = Z-Image pinta cada baldosa.")}</p>
                         </>
                       )}
                       {!upTiled && !upFaceFix && (
-                        <p className="hint">Sin Tiled ni FaceFix no corre Z-Image: solo el modelo UltraSharp agranda.</p>
+                        <p className="hint">{t("Sin Tiled ni FaceFix no corre Z-Image: solo el modelo UltraSharp agranda.")}</p>
                       )}
                       <p className="hint">
-                        YOLO encuentra la cara (no pinta). Teselas = baldosas de 1024 que junta el mismo nodo. UltraSharp es
-                        el modelo 4×. Z-Image es el motor que redibuja cara y teselas (CFG 1, 5–6 steps).
+                        {t("YOLO encuentra la cara (no pinta). Teselas = baldosas de 1024 que junta el mismo nodo. UltraSharp es el modelo 4×. Z-Image es el motor que redibuja cara y teselas (CFG 1, 5–6 steps).")}
                       </p>
                     </details>
                     <button
@@ -3427,7 +3438,7 @@ export default function Editor({
                       disabled={!ready || busy || !onUpscale || Boolean(choices?.length)}
                       onClick={() => void applyUpscale()}
                     >
-                      {busy ? "Ampliando…" : `Ampliar ×${upScale}`}
+                      {busy ? t("Ampliando…") : `Ampliar ×${upScale}`}
                     </button>
                   </>
                 )}

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { type NumKey } from "./editorAdjust";
 import { type Glyph, GlyphIcon } from "./EditorGlyphs";
 
@@ -66,7 +67,7 @@ export function SliderRow({
       <button type="button" className="adj-nudge" disabled={value >= max} title={`${label} +`} onClick={() => nudge(step)}>
         +
       </button>
-      <button type="button" className="adj-val" disabled={!dirty} title={def !== undefined ? `${label}: volver a ${fmt ? fmt(def) : def}` : label} onClick={() => def !== undefined && onChange(def)}>
+      <button type="button" className="adj-val" disabled={!dirty} title={def !== undefined ? t("{label}: volver a {value}", { label, value: fmt ? fmt(def) : def }) : label} onClick={() => def !== undefined && onChange(def)}>
         {fmt ? fmt(value) : value}
       </button>
     </div>

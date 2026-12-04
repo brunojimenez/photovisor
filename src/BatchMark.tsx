@@ -4,6 +4,7 @@ import { loadWm } from "./editor/editorWm";
 import { drawWatermark, watermarkIdle, type Watermark } from "./editor/editorMark";
 import { batchImages, mediaUrl, saveMarked, type Entry } from "./api";
 import { bytesToBase64 } from "./format";
+import { t, tn } from "./i18n";
 
 type Props = {
   /** Carpeta que se está viendo. */
@@ -24,7 +25,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     const im = new Image();
     im.crossOrigin = "anonymous";
     im.onload = () => resolve(im);
-    im.onerror = () => reject(new Error("no pude leer la foto"));
+    im.onerror = () => reject(new Error(t("no pude leer la foto")));
     im.src = src;
   });
 }
@@ -47,16 +48,16 @@ async function renderMarked(path: string, version: number, mark: Watermark, stam
   const img = await loadImage(mediaUrl(path, version));
   const w = img.naturalWidth;
   const h = img.naturalHeight;
-  if (w < 1 || h < 1) throw new Error("la foto no tiene tamaño");
+  if (w < 1 || h < 1) throw new Error(t("la foto no tiene tamaño"));
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("no hay lienzo");
+  if (!ctx) throw new Error(t("no hay lienzo"));
   ctx.drawImage(img, 0, 0, w, h);
   drawWatermark(ctx, w, h, { ...mark, on: true }, stamp, { x: 0, y: 0, w, h });
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("no pude generar la imagen");
+  if (!blob) throw new Error(t("no pude generar la imagen"));
   return bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
 }
 
@@ -126,7 +127,7 @@ export function BatchMark(props: Props) {
     };
     im.onerror = () => {
       URL.revokeObjectURL(url);
-      setError("No pude leer esa imagen de marca.");
+      setError(t("No pude leer esa imagen de marca."));
     };
     im.src = url;
   }
@@ -166,7 +167,7 @@ export function BatchMark(props: Props) {
   async function run() {
     if (running || photos.length === 0) return;
     if (watermarkIdle({ ...wm, on: true }, stamp)) {
-      setError(wm.mode === "image" ? "Elige la imagen de la marca." : wm.mode === "icon" ? "Elige un ícono para el sello." : "Escribe el texto de la marca.");
+      setError(wm.mode === "image" ? t("Elige la imagen de la marca.") : wm.mode === "icon" ? t("Elige un ícono para el sello.") : t("Escribe el texto de la marca."));
       return;
     }
     setError("");
@@ -192,39 +193,37 @@ export function BatchMark(props: Props) {
     const ok = done - failed;
     const stopped = cancelRef.current && done < list.length;
     props.onDone(
-      `${ok} foto${ok === 1 ? "" : "s"} con marca en «con-marca»` +
-        (stopped ? ` · detenido (${list.length - done} sin procesar)` : "") +
-        (failed > 0 ? ` · ${failed} con error (${firstError})` : ""),
+      tn(ok, "{n} foto con marca en «con-marca»", "{n} fotos con marca en «con-marca»") +
+        (stopped ? t(" · detenido ({n} sin procesar)", { n: list.length - done }) : "") +
+        (failed > 0 ? t(" · {n} con error ({error})", { n: failed, error: firstError }) : ""),
     );
   }
 
   return (
     <div className="scrim">
-      <div className="dialog batch" role="dialog" aria-modal="true" aria-label="Marca de agua en lote">
-        <h2>Marca de agua en lote</h2>
-        <p className="batch-note">
-          Las copias salen en una subcarpeta <b>con-marca</b> junto a cada foto. Los originales no se tocan. Los GIF y los videos se omiten.
-        </p>
+      <div className="dialog batch" role="dialog" aria-modal="true" aria-label={t("Marca de agua en lote")}>
+        <h2>{t("Marca de agua en lote")}</h2>
+        <p className="batch-note">{t("Las copias salen en una subcarpeta «con-marca» junto a cada foto. Los originales no se tocan. Los GIF y los videos se omiten.")}</p>
         <div className="batch-body">
           <div className="editor-side-main batch-design">
             <WatermarkDesigner wm={wm} setWm={setWm} fileName={stampName} onPickImage={pickStamp} />
           </div>
           <div className="batch-side">
             <canvas ref={previewRef} className="batch-preview" />
-            <p className="set-hint">{first ? `Vista previa con «${nameOf(first)}».` : "No hay fotos para mostrar."}</p>
+            <p className="set-hint">{first ? t("Vista previa con «{name}».", { name: nameOf(first) }) : t("No hay fotos para mostrar.")}</p>
             <fieldset className="batch-scope" disabled={running}>
               <label>
                 <input type="radio" name="scope" checked={scope === "selected"} disabled={selectedPhotos.length === 0} onChange={() => setScope("selected")} />
-                Fotos seleccionadas ({selectedPhotos.length})
+                {t("Fotos seleccionadas ({n})", { n: selectedPhotos.length })}
               </label>
               <label>
                 <input type="radio" name="scope" checked={scope === "folder"} onChange={() => setScope("folder")} />
-                Toda la carpeta ({folderList.length})
+                {t("Toda la carpeta ({n})", { n: folderList.length })}
               </label>
               {scope === "folder" && (
                 <label className="batch-sub">
                   <input type="checkbox" checked={recursive} onChange={(event) => setRecursive(event.target.checked)} />
-                  Incluir subcarpetas
+                  {t("Incluir subcarpetas")}
                 </label>
               )}
             </fieldset>
@@ -232,8 +231,8 @@ export function BatchMark(props: Props) {
               <div className="batch-progress" role="status">
                 <progress value={progress.done} max={Math.max(1, progress.total)} />
                 <span>
-                  {progress.done} de {progress.total}
-                  {progress.failed > 0 ? ` · ${progress.failed} con error` : ""}
+                  {t("{done} de {total}", { done: progress.done, total: progress.total })}
+                  {progress.failed > 0 ? t(" · {n} con error", { n: progress.failed }) : ""}
                   {running && progress.current ? ` · ${progress.current}` : ""}
                 </span>
               </div>
@@ -243,12 +242,12 @@ export function BatchMark(props: Props) {
         </div>
         <div className="dialog-actions">
           {running ? (
-            <button className="text-btn" onClick={() => (cancelRef.current = true)}>Detener</button>
+            <button className="text-btn" onClick={() => (cancelRef.current = true)}>{t("Detener")}</button>
           ) : (
-            <button className="text-btn" onClick={props.onClose}>{progress ? "Cerrar" : "Cancelar"}</button>
+            <button className="text-btn" onClick={props.onClose}>{progress ? t("Cerrar") : t("Cancelar")}</button>
           )}
           <button className="text-btn primary" disabled={running || photos.length === 0} onClick={() => void run()}>
-            {running ? "Aplicando…" : `Aplicar a ${photos.length} foto${photos.length === 1 ? "" : "s"}`}
+            {running ? t("Aplicando…") : tn(photos.length, "Aplicar a {n} foto", "Aplicar a {n} fotos")}
           </button>
         </div>
       </div>

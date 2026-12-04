@@ -1,10 +1,11 @@
 import type { Meta } from "./api";
+import { N_, t, tn } from "./i18n";
 
 export const LABELS = [
-  { id: "rojo", name: "Rojo", color: "#e5484d", key: "6" },
-  { id: "amarillo", name: "Amarillo", color: "#f2d13a", key: "7" },
-  { id: "verde", name: "Verde", color: "#4fbf67", key: "8" },
-  { id: "azul", name: "Azul", color: "#4a7cf0", key: "9" },
+  { id: "rojo", name: N_("Rojo"), color: "#e5484d", key: "6" },
+  { id: "amarillo", name: N_("Amarillo"), color: "#f2d13a", key: "7" },
+  { id: "verde", name: N_("Verde"), color: "#4fbf67", key: "8" },
+  { id: "azul", name: N_("Azul"), color: "#4a7cf0", key: "9" },
 ] as const;
 
 export function labelColor(id: string) {
@@ -30,15 +31,15 @@ export function RatingBar(props: { meta?: Meta; onRate: (rating: number) => void
   const rating = props.meta?.rating ?? 0;
   const label = props.meta?.label ?? "";
   return (
-    <div className="rating-bar" role="group" aria-label="Valoración y etiqueta">
+    <div className="rating-bar" role="group" aria-label={t("Valoración y etiqueta")}>
       <div className="stars">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             type="button"
             className={n <= rating ? "on" : ""}
-            title={`${n} ${n === 1 ? "estrella" : "estrellas"} (tecla ${n}). 0 las quita`}
-            aria-label={`${n} ${n === 1 ? "estrella" : "estrellas"}`}
+            title={tn(n, "{n} estrella (tecla {n}). 0 las quita", "{n} estrellas (tecla {n}). 0 las quita")}
+            aria-label={tn(n, "{n} estrella", "{n} estrellas")}
             onClick={() => props.onRate(n === rating ? 0 : n)}
           >
             <StarGlyph on={n <= rating} />
@@ -52,8 +53,8 @@ export function RatingBar(props: { meta?: Meta; onRate: (rating: number) => void
             type="button"
             className={label === item.id ? "on" : ""}
             style={{ background: item.color }}
-            title={`${item.name} (tecla ${item.key})`}
-            aria-label={item.name}
+            title={t("{label} (tecla {key})", { label: t(item.name), key: item.key })}
+            aria-label={t(item.name)}
             onClick={() => props.onLabel(label === item.id ? "" : item.id)}
           />
         ))}

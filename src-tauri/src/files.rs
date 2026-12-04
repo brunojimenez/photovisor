@@ -8,7 +8,17 @@ use std::cmp::Ordering;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::time::UNIX_EPOCH;
+
+/// Ajuste «Miniaturas dentro de las carpetas». Apagado, no se juntan rutas de fotos de las subcarpetas.
+static FOLDER_PREVIEWS: AtomicBool = AtomicBool::new(true);
+/// Cuántas fotos o videos se muestran como mosaico en el ícono de una carpeta.
+pub const PREVIEW_MAX: usize = 4;
+
+pub fn set_folder_previews(on: bool) {
+    FOLDER_PREVIEWS.store(on, AtomicOrdering::Relaxed);
+}
 
 const IMAGE_EXT: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "avif", "ico", "exr", "hdr", "qoi", "tga", "pbm", "pgm", "ppm", "pnm", "pam",
@@ -29,6 +39,27 @@ pub struct Entry {
     pub others: u32,
     /// Elementos ocultos (los que parten con punto): no se listan, pero cuentan para no borrar una carpeta "vacía" con cosas.
     pub hidden: u32,
+    /// Solo carpetas: hasta 4 fotos o videos de adentro para el mosaico (vacío si el ajuste está apagado).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub preview: Vec<PreviewItem>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewItem {
+    pub path: String,
+    pub kind: String,
+    pub modified_ms: u64,
+}
+
+/// Lo que se sabe de una carpeta sin entrar más de un nivel.
+#[derive(Debug, Default)]
+struct FolderPeek {
+    dirs: u32,
+    media: u32,
+    others: u32,
+    hidden: u32,
+    preview: Vec<PreviewItem>,
 }
 
 #[derive(Debug, Serialize)]
@@ -345,32 +376,39 @@ pub fn resolve_open(path: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
 }
 
 /// Cuenta lo que hay dentro de una carpeta (un nivel, con tope para no colgarse en carpetas enormes).
-fn folder_counts(folder: &Path) -> (u32, u32, u32, u32) {
-    let (mut dirs, mut media, mut others, mut hidden) = (0u32, 0u32, 0u32, 0u32);
-    let Ok(read) = fs::read_dir(folder) else { return (0, 0, 0, 0) };
+/// Con `want` > 0 guarda además las primeras fotos o videos que encuentra, en el orden en que los
+/// entrega el disco (sin ordenar, para no leer la carpeta entera). Otros tipos de archivo no entran.
+fn folder_peek(folder: &Path, want: usize) -> FolderPeek {
+    let mut peek = FolderPeek::default();
+    let Ok(read) = fs::read_dir(folder) else { return peek };
     for item in read.flatten().take(5000) {
         let name = item.file_name().to_string_lossy().to_string();
         if name.eq_ignore_ascii_case("thumbs.db") || name.eq_ignore_ascii_case("desktop.ini") {
             continue;
         }
         if name.starts_with('.') {
-            hidden += 1;
+            peek.hidden += 1;
             continue;
         }
         let Ok(kind) = item.file_type() else { continue };
         if kind.is_dir() {
-            dirs += 1;
-        } else if kind_of(&item.path()).is_some() {
-            media += 1;
+            peek.dirs += 1;
+        } else if let Some(media) = kind_of(&item.path()) {
+            peek.media += 1;
+            if peek.preview.len() < want {
+                let modified = item.metadata().map(|meta| modified_ms(&meta)).unwrap_or(0);
+                peek.preview.push(PreviewItem { path: nice_path(&item.path()), kind: media.to_string(), modified_ms: modified });
+            }
         } else {
-            others += 1;
+            peek.others += 1;
         }
     }
-    (dirs, media, others, hidden)
+    peek
 }
 
 pub fn list_folder(folder: &Path, focus: Option<&Path>) -> Result<FolderView, String> {
     let mut entries = Vec::new();
+    let want = if FOLDER_PREVIEWS.load(AtomicOrdering::Relaxed) { PREVIEW_MAX } else { 0 };
     let read = fs::read_dir(folder).map_err(|e| e.to_string())?;
     for item in read.flatten() {
         let name = item.file_name().to_string_lossy().to_string();
@@ -389,17 +427,18 @@ pub fn list_folder(folder: &Path, focus: Option<&Path>) -> Result<FolderView, St
         } else {
             "file"
         };
-        let (dirs, media, others, hidden) = if meta.is_dir() { folder_counts(&path) } else { (0, 0, 0, 0) };
+        let peek = if meta.is_dir() { folder_peek(&path, want) } else { FolderPeek::default() };
         entries.push(Entry {
             name,
             path: nice_path(&path),
             kind: kind.to_string(),
             modified_ms: modified_ms(&meta),
             size: if meta.is_file() { meta.len() } else { 0 },
-            dirs,
-            media,
-            others,
-            hidden,
+            dirs: peek.dirs,
+            media: peek.media,
+            others: peek.others,
+            hidden: peek.hidden,
+            preview: peek.preview,
         });
     }
     entries.sort_by(|a, b| {
@@ -495,23 +534,27 @@ pub fn thumbnail(path: &Path, max_edge: u32, sharp: bool, cache_dir: Option<&Pat
     Ok(STANDARD.encode(bytes))
 }
 
-/// Miniatura de un video: la de Windows. La rápida solo mira la caché; la nítida se la pide generar
-/// (puede tardar con videos grandes) y la guarda en nuestra caché para no volver a pedirla.
+/// Miniatura de un video. La nítida la saca FFmpeg al 10 % del video y del tamaño pedido (Windows
+/// entrega como mucho 256 px y suele dar el primer cuadro, a veces negro); si no hay FFmpeg, la de
+/// Windows. Ambas quedan en nuestra caché. La rápida mira primero esa caché y después la de Windows.
 fn video_thumbnail(path: &Path, max_edge: u32, sharp: bool, cache_dir: Option<&Path>) -> Result<String, String> {
     let edge = max_edge.clamp(64, 1024);
+    let mtime = fs::metadata(path).ok().map(|meta| modified_ms(&meta)).unwrap_or(0);
+    // Subcarpeta propia: las de antes eran de Windows (primer cuadro) y no se deben reutilizar.
+    let cache = cache_dir.map(|dir| dir.join("video"));
+    let cache = cache.as_deref();
+    if let Some(bytes) = cache.and_then(|dir| crate::thumbs::cached_jpeg(dir, path, mtime, edge)) {
+        return Ok(STANDARD.encode(bytes));
+    }
     if !sharp {
         return crate::thumbs::from_cache(path, edge)
             .map(|bytes| STANDARD.encode(bytes))
             .ok_or_else(|| "sin miniatura de Windows".into());
     }
-    let mtime = fs::metadata(path).ok().map(|meta| modified_ms(&meta)).unwrap_or(0);
-    if let Some(dir) = cache_dir {
-        if let Some(bytes) = crate::thumbs::cached_jpeg(dir, path, mtime, edge) {
-            return Ok(STANDARD.encode(bytes));
-        }
-    }
-    let bytes = crate::thumbs::from_shell(path, edge).ok_or("Windows no pudo sacar un cuadro del video")?;
-    if let Some(dir) = cache_dir {
+    let bytes = crate::video::poster(path, edge)
+        .or_else(|| crate::thumbs::from_shell(path, edge))
+        .ok_or("no pude sacar un cuadro del video")?;
+    if let Some(dir) = cache {
         crate::thumbs::store_jpeg(dir, path, mtime, edge, &bytes);
     }
     Ok(STANDARD.encode(bytes))
@@ -1167,6 +1210,31 @@ mod save_tests {
 }
 
 #[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    #[test]
+    fn mosaico_solo_con_fotos_y_videos_y_hasta_cuatro() {
+        let base = std::env::temp_dir().join(format!("pv-peek-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("sub")).unwrap();
+        for name in ["a.jpg", "b.png", "c.mp4", "d.webp", "e.jpg", "nota.txt", "doc.pdf", ".oculto.jpg"] {
+            fs::write(base.join(name), b"x").unwrap();
+        }
+        let peek = folder_peek(&base, PREVIEW_MAX);
+        assert_eq!((peek.dirs, peek.media, peek.others, peek.hidden), (1, 5, 2, 1));
+        assert_eq!(peek.preview.len(), 4, "tope de cuatro");
+        assert!(peek.preview.iter().all(|p| p.kind == "image" || p.kind == "video"), "ni txt ni pdf");
+        assert!(folder_peek(&base, 0).preview.is_empty(), "apagado no junta nada");
+
+        let solo_docs = base.join("sub");
+        fs::write(solo_docs.join("x.txt"), b"x").unwrap();
+        assert!(folder_peek(&solo_docs, PREVIEW_MAX).preview.is_empty(), "sin fotos ni videos, sin mosaico");
+        let _ = fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
 mod mark_tests {
     use super::*;
 
@@ -1452,7 +1520,8 @@ mod video_thumb_tests {
         assert_eq!(&bytes[..2], &[0xFF, 0xD8], "es JPEG");
         let img = image::load_from_memory(&bytes).unwrap();
         assert!(img.width() > 16 && img.height() > 16);
-        assert!(thumbnail(&path, 256, false, None).is_ok(), "después de generarla, la rápida la encuentra en la caché de Windows");
+        let fast = thumbnail(&path, 256, false, Some(&cache)).expect("después de generarla, la rápida la encuentra en nuestra caché");
+        assert_eq!(STANDARD.decode(fast).unwrap(), bytes, "la misma de FFmpeg, sin saltar de cuadro");
         if let Ok(out) = std::env::var("PV_VIDEO_SALIDA") {
             fs::write(out, &bytes).unwrap();
         }

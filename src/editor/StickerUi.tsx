@@ -1,6 +1,7 @@
+import { getLang, t } from "../i18n";
 import { useEffect, useId, useState } from "react";
 import { LUCIDE_STICKERS, lucideNode } from "./lucideStickers";
-import { FLUENT_CATS } from "./fluentList";
+import { FLUENT_CATS, type FluentItem } from "./fluentList";
 import { fluentSvgUrl, PALETTES, paletteStops } from "./editorMark";
 import { WM_TRACE } from "./editorWm";
 import { Card } from "./EditorUi";
@@ -64,7 +65,7 @@ export function StickSwatches(props: { label: string; value: string; onPick: (he
           onClick={() => props.onPick(hex)}
         />
       ))}
-      <input type="color" className="stick-color-input" value={props.value} title="Otro color" aria-label="Otro color" onChange={(event) => props.onPick(event.target.value)} />
+      <input type="color" className="stick-color-input" value={props.value} title={t("Otro color")} aria-label={t("Otro color")} onChange={(event) => props.onPick(event.target.value)} />
     </div>
   );
 }
@@ -82,8 +83,8 @@ export function LookPicker(props: {
   const { look, color, color2, palette, onChange } = props;
   return (
     <>
-      <div className="editor-seg" role="group" aria-label="Estilo del color">
-        {([["solid", "Liso"], ["gradient", "Degradado"], ["rainbow", "Arcoíris"]] as const).map(([id, name]) => (
+      <div className="editor-seg" role="group" aria-label={t("Estilo del color")}>
+        {([["solid", t("Liso")], ["gradient", t("Degradado")], ["rainbow", t("Arcoíris")]] as const).map(([id, name]) => (
           <button key={id} type="button" className={look === id ? "on" : ""} title={name} onClick={() => onChange({ look: id })}>
             <i className="look-dot" style={{ background: inkCss({ look: id, c1: color, c2: color2, palette }) }} />
             {name}
@@ -91,7 +92,7 @@ export function LookPicker(props: {
         ))}
       </div>
       {look === "rainbow" && (
-        <div className="palette-row" role="group" aria-label="Degradado multicolor">
+        <div className="palette-row" role="group" aria-label={t("Degradado multicolor")}>
           {PALETTES.map((p) => (
             <button
               key={p.id}
@@ -105,8 +106,8 @@ export function LookPicker(props: {
           ))}
         </div>
       )}
-      {look !== "rainbow" && <StickSwatches label={look === "gradient" ? "Desde" : "Color"} value={color} onPick={(hex) => onChange({ color: hex })} />}
-      {look === "gradient" && <StickSwatches label="Hasta" value={color2} onPick={(hex) => onChange({ color2: hex })} />}
+      {look !== "rainbow" && <StickSwatches label={look === "gradient" ? t("Desde") : t("Color")} value={color} onPick={(hex) => onChange({ color: hex })} />}
+      {look === "gradient" && <StickSwatches label={t("Hasta")} value={color2} onPick={(hex) => onChange({ color2: hex })} />}
     </>
   );
 }
@@ -126,24 +127,24 @@ export function FluentBody(props: { isOn: (id: string) => boolean; onPick: (id: 
     };
   }, []);
   const q = plain(query.trim());
-  const items = q ? FLUENT_CATS.flatMap((c) => c.items).filter((i) => plain(i.tip).includes(q)) : FLUENT_CATS[cat].items;
+  const items = q ? FLUENT_CATS.flatMap((c) => c.items).filter((i) => plain(i.tip).includes(q) || plain(fluentEnglish(i.id)).includes(q)) : FLUENT_CATS[cat].items;
   return (
     <>
-      <input className="editor-wm-text" value={query} placeholder="Buscar: corazón, gato, fiesta…" onChange={(e) => setQuery(e.target.value)} />
+      <input className="editor-wm-text" value={query} placeholder={t("Buscar: corazón, gato, fiesta…")} onChange={(e) => setQuery(e.target.value)} />
       {!q && (
-        <div className="fe-cats" role="group" aria-label="Categorías">
+        <div className="fe-cats" role="group" aria-label={t("Categorías")}>
           {FLUENT_CATS.map((c, i) => (
             <button key={c.name} type="button" className={i === cat ? "on" : ""} onClick={() => setCat(i)}>
-              {c.name}
+              {t(c.name)}
             </button>
           ))}
         </div>
       )}
       <div className="editor-wm-icons more fe-grid">
-        {items.length === 0 && <p className="hint">Sin resultados.</p>}
+        {items.length === 0 && <p className="hint">{t("Sin resultados.")}</p>}
         {items.map((i) => (
-          <button key={i.id} type="button" className={props.isOn(i.id) ? "on" : ""} title={`Usar ${i.tip}`} onClick={() => props.onPick(i.id)}>
-            {bodies && bodies[i.id.slice(3)] ? <img src={fluentSvgUrl(bodies[i.id.slice(3)], 48)} width={24} height={24} alt={i.tip} draggable={false} /> : null}
+          <button key={i.id} type="button" className={props.isOn(i.id) ? "on" : ""} title={t("Usar {name}", { name: fluentTip(i) })} onClick={() => props.onPick(i.id)}>
+            {bodies && bodies[i.id.slice(3)] ? <img src={fluentSvgUrl(bodies[i.id.slice(3)], 48)} width={24} height={24} alt={fluentTip(i)} draggable={false} /> : null}
           </button>
         ))}
       </div>
@@ -155,7 +156,7 @@ export function FluentBody(props: { isOn: (id: string) => boolean; onPick: (id: 
 export function IconCell(props: { icon: { ch: string; tip: string }; ink?: StickInk; on: boolean; prefix: string; onPick: (ch: string) => void }) {
   const { icon, ink } = props;
   return (
-    <button type="button" className={props.on ? "on" : ""} title={`${props.prefix} ${icon.tip}`} onClick={() => props.onPick(icon.ch)}>
+    <button type="button" className={props.on ? "on" : ""} title={t("Usar {name}", { name: icon.tip })} onClick={() => props.onPick(icon.ch)}>
       {lucideNode(icon.ch) ? (
         <LucideSticker icon={icon.ch} ink={ink} />
       ) : ink ? (
@@ -180,9 +181,9 @@ export function IconCell(props: { icon: { ch: string; tip: string }; ink?: Stick
 export function IconBrowser(props: { isOn: (ch: string) => boolean; onPick: (ch: string) => void; ink: StickInk }) {
   const [tab, setTab] = useState<"emoji" | "trazo" | "pack">("emoji");
   return (
-    <Card title="Íconos">
-      <div className="editor-seg" role="group" aria-label="Tipo de ícono">
-        {([["emoji", "Emojis"], ["trazo", "Trazo"], ["pack", "Líneas"]] as const).map(([id, name]) => (
+    <Card title={t("Íconos")}>
+      <div className="editor-seg" role="group" aria-label={t("Tipo de ícono")}>
+        {([["emoji", t("Emojis")], ["trazo", t("Trazo")], ["pack", t("Líneas")]] as const).map(([id, name]) => (
           <button key={id} type="button" className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
             {name}
           </button>
@@ -202,4 +203,15 @@ export function IconBrowser(props: { isOn: (ch: string) => boolean; onPick: (ch:
 }
 
 /** Emoji del pack -> el carácter Unicode que se escribe en una frase. */
+/** Nombre en inglés a partir del id de Fluent: "fe:face-with-tears-of-joy" → "Face with tears of joy". */
+function fluentEnglish(id: string) {
+  const words = id.slice(3).replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** La lista generada trae el nombre en español; en inglés sale del id y en portugués se queda en español. */
+function fluentTip(item: FluentItem) {
+  return getLang() === "en" ? fluentEnglish(item.id) : item.tip;
+}
+
 export const FLUENT_CHR = new Map(FLUENT_CATS.flatMap((c) => c.items.map((i) => [i.id, i.chr] as const)));

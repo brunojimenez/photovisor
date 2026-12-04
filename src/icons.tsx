@@ -1,7 +1,8 @@
+import { t } from "./i18n";
 import {
   ArrowDown, ArrowDownAZ, File, FileArchive, FileAudio, FileCode, FileSpreadsheet, FileText, ArrowUp, ChevronLeft, ChevronRight, ClipboardPaste, Columns2, Copy, FileImage, LoaderCircle, SlidersHorizontal, Stamp, Settings, PanelRightClose, PanelRightOpen, Folder, HardDrive, LayoutGrid,
   Grid2x2, List, ListChecks, ListFilter, Maximize, Monitor, PanelLeftClose, PanelLeftOpen, RectangleHorizontal, Scissors, Star, Trash2,
-  Weight, WandSparkles, X, type LucideIcon, type LucideProps, FolderInput, FolderPlus, FolderSearch, Link2, Pencil, FolderOpen, Image as ImageIcon, Play, RefreshCw,
+  Weight, WandSparkles, X, type LucideIcon, type LucideProps, FolderInput, FolderPlus, FolderSearch, Link2, Pencil, FolderOpen, Image as ImageIcon, Play, RefreshCw, Ellipsis, Keyboard, Check, GalleryHorizontalEnd, Eye,
 } from "lucide-react";
 
 /** Íconos del pack Lucide con el tamaño y grosor de trazo de la app. Los nombres se mantienen para no tocar los usos. */
@@ -10,6 +11,7 @@ const base = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 export const ChevronGlyph = ({ dir }: { dir: "left" | "right" }) => (dir === "left" ? <ChevronLeft {...base} size={28} /> : <ChevronRight {...base} size={28} />);
 export const ToolsGlyph = ({ open }: { open?: boolean }) => (open ? <PanelRightClose {...base} /> : <PanelRightOpen {...base} />);
 export const SettingsGlyph = () => <Settings {...base} />;
+export const ViewGlyph = () => <Eye {...base} />;
 export const EditGlyph = () => <SlidersHorizontal {...base} />;
 export const StampGlyph = () => <Stamp {...base} />;
 export const CopyGlyph = () => <Copy {...base} />;
@@ -19,6 +21,9 @@ export const CutGlyph = () => <Scissors {...base} />;
 export const PasteGlyph = () => <ClipboardPaste {...base} />;
 export const MoveGlyph = () => <FolderInput {...base} />;
 export const NewFolderGlyph = () => <FolderPlus {...base} />;
+export const MoreGlyph = () => <Ellipsis {...base} />;
+export const KeysGlyph = () => <Keyboard {...base} />;
+export const CheckGlyph = () => <Check {...base} />;
 export const RefreshGlyph = ({ spin }: { spin?: boolean }) => <RefreshCw {...base} className={spin ? "spin" : undefined} />;
 export const RevealGlyph = () => <FolderSearch {...base} />;
 export const PathGlyph = () => <Link2 {...base} />;
@@ -26,6 +31,7 @@ export const RenameGlyph = () => <Pencil {...base} />;
 export const OpenGlyph = () => <FolderOpen {...base} />;
 export const TrashGlyph = () => <Trash2 {...base} />;
 export const CompareGlyph = () => <Columns2 {...base} />;
+export const CullGlyph = () => <GalleryHorizontalEnd {...base} />;
 export const CloseGlyph = () => <X {...base} />;
 export const PanelGlyph = ({ open }: { open?: boolean }) => (open ? <PanelLeftOpen {...base} /> : <PanelLeftClose {...base} />);
 export const UpGlyph = () => <ArrowUp {...base} />;
@@ -69,11 +75,11 @@ export const FileGlyph = ({ name, size = 16 }: { name: string; size?: number }) 
 /** Insignia en la esquina de una miniatura: dice si es foto o video sin tener que mirar la extensión. */
 export const KindBadge = ({ kind }: { kind: string }) =>
   kind === "video" ? (
-    <span className="kind-badge video" title="Video" aria-label="Video">
+    <span className="kind-badge video" title={t("Video")} aria-label={t("Video")}>
       <Play size={11} strokeWidth={2.25} fill="currentColor" aria-hidden />
     </span>
   ) : kind === "image" ? (
-    <span className="kind-badge image" title="Foto" aria-label="Foto">
+    <span className="kind-badge image" title={t("Foto")} aria-label={t("Foto")}>
       <ImageIcon size={11} strokeWidth={2.25} aria-hidden />
     </span>
   ) : null;

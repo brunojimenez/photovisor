@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useRef } from "react";
 import { lucideNode } from "./lucideStickers";
 import { installedFonts, type Watermark, WM_DEFAULT, wmFont } from "./editorMark";
@@ -27,14 +28,14 @@ export function WatermarkDesigner(props: {
 
   return (
     <>
-                <Card title="Marca de agua">
+                <Card title={t("Marca de agua")}>
 <label className="editor-pin">
                   <input
                     type="checkbox"
                     checked={wm.on}
                     onChange={(e) => setWm((w) => ({ ...w, on: e.target.checked }))}
                   />
-                  ver en la foto y al guardar
+                  {t("ver en la foto y al guardar")}
                 </label>
                 <div className="editor-seg">
                   <button
@@ -42,21 +43,21 @@ export function WatermarkDesigner(props: {
                     className={wm.mode === "text" ? "on" : ""}
                     onClick={() => setWm((w) => ({ ...w, mode: "text", on: true }))}
                   >
-                    Texto
+                    {t("Texto")}
                   </button>
                   <button
                     type="button"
                     className={wm.mode === "icon" ? "on" : ""}
                     onClick={() => setWm((w) => ({ ...w, mode: "icon", on: true }))}
                   >
-                    Ícono
+                    {t("Ícono")}
                   </button>
                   <button
                     type="button"
                     className={wm.mode === "image" ? "on" : ""}
                     onClick={() => setWm((w) => ({ ...w, mode: "image", on: true }))}
                   >
-                    Imagen
+                    {t("Imagen")}
                   </button>
                 </div>
                 {wm.mode === "text" ? (
@@ -65,11 +66,11 @@ export function WatermarkDesigner(props: {
                       className="editor-wm-text"
                       value={wm.text}
                       maxLength={80}
-                      placeholder="🔥TuMarca"
+                      placeholder={t("🔥TuMarca")}
                       onChange={(e) => setWm((w) => ({ ...w, on: true, text: e.target.value }))}
                     />
                 <select
-                  className="editor-font" title="Fuente" aria-label="Fuente"
+                  className="editor-font" title={t("Fuente")} aria-label={t("Fuente")}
                   value={wmFont(wm.font)}
                   onChange={(e) => setWm((w) => ({ ...w, font: e.target.value }))}
                 >
@@ -79,11 +80,11 @@ export function WatermarkDesigner(props: {
                 </select>
                                       </>
                 ) : wm.mode === "icon" ? (
-                  <p className="hint">Elige un emoji o un ícono de líneas abajo: se usa como sello, con el tamaño, giro, opacidad y mosaico de más abajo.</p>
+                  <p className="hint">{t("Elige un emoji o un ícono de líneas abajo: se usa como sello, con el tamaño, giro, opacidad y mosaico de más abajo.")}</p>
                 ) : (
                   <>
                     <button type="button" className="btn-ghost editor-wm-file" onClick={() => wmFileRef.current?.click()}>
-                      {props.fileName || "Elegir PNG o imagen"}
+                      {props.fileName || t("Elegir PNG o imagen")}
                     </button>
                     <input
                       ref={wmFileRef}
@@ -96,7 +97,7 @@ export function WatermarkDesigner(props: {
                         if (file) props.onPickImage(file);
                       }}
                     />
-                    <p className="hint">PNG con transparencia. El lugar de abajo vale igual para la imagen.</p>
+                    <p className="hint">{t("PNG con transparencia. El lugar de abajo vale igual para la imagen.")}</p>
                   </>
                 )}
                 </Card>
@@ -109,10 +110,10 @@ export function WatermarkDesigner(props: {
                     />
                     <p className="hint">
                       {wm.mode === "icon"
-                        ? "Los emojis conservan sus colores; el color y estilo de abajo vale para los íconos de líneas."
-                        : "Los emojis y los caracteres de Trazo se escriben en la frase. Un ícono de líneas pasa a modo Ícono y queda como sello."}
+                        ? t("Los emojis conservan sus colores; el color y estilo de abajo vale para los íconos de líneas.")
+                        : t("Los emojis y los caracteres de Trazo se escriben en la frase. Un ícono de líneas pasa a modo Ícono y queda como sello.")}
                     </p>
-                    <Card title="Color y estilo">
+                    <Card title={t("Color y estilo")}>
                       <LookPicker
                         look={wm.look ?? "solid"}
                         color={wm.color}
@@ -123,28 +124,28 @@ export function WatermarkDesigner(props: {
                     </Card>
                   </>
                 )}
-                <Card title="Posición">
+                <Card title={t("Posición")}>
                 <div className="editor-seg">
                   {WM_PLACES.map(([id, label, tip]) => (
                     <button
                       key={id}
                       type="button"
                       className={wm.place === id ? "on" : ""}
-                      title={tip}
+                      title={t(tip)}
                       onClick={() => setWm((w) => ({ ...w, place: id, on: true }))}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
-                <OptRow label="Opacidad" value={wm.opacity} min={8} max={92} def={WM_DEFAULT.opacity} onChange={(n) => setWm((w) => ({ ...w, opacity: n }))} />
-                <OptRow label="Ángulo" value={wm.angle} min={-75} max={75} def={WM_DEFAULT.angle} onChange={(n) => setWm((w) => ({ ...w, angle: n }))} />
-                <OptRow label="Tamaño" value={wm.size} min={10} max={80} def={WM_DEFAULT.size} onChange={(n) => setWm((w) => ({ ...w, size: n }))} />
+                <OptRow label={t("Opacidad")} value={wm.opacity} min={8} max={92} def={WM_DEFAULT.opacity} onChange={(n) => setWm((w) => ({ ...w, opacity: n }))} />
+                <OptRow label={t("Ángulo")} value={wm.angle} min={-75} max={75} def={WM_DEFAULT.angle} onChange={(n) => setWm((w) => ({ ...w, angle: n }))} />
+                <OptRow label={t("Tamaño")} value={wm.size} min={10} max={80} def={WM_DEFAULT.size} onChange={(n) => setWm((w) => ({ ...w, size: n }))} />
                 {wm.place === "tile" && (
-                  <OptRow label="Separación" value={wm.gap} min={0} max={100} def={WM_DEFAULT.gap} onChange={(n) => setWm((w) => ({ ...w, gap: n }))} />
+                  <OptRow label={t("Separación")} value={wm.gap} min={0} max={100} def={WM_DEFAULT.gap} onChange={(n) => setWm((w) => ({ ...w, gap: n }))} />
                 )}
                 {wm.mode === "text" && (
-                  <OptRow label="Sombra" value={wm.shade} min={0} max={100} def={WM_DEFAULT.shade} onChange={(n) => setWm((w) => ({ ...w, shade: n }))} />
+                  <OptRow label={t("Sombra")} value={wm.shade} min={0} max={100} def={WM_DEFAULT.shade} onChange={(n) => setWm((w) => ({ ...w, shade: n }))} />
                 )}
                 </Card>
     </>

@@ -1,3 +1,4 @@
+mod cache;
 mod catalog;
 mod codec;
 mod config;
@@ -90,9 +91,18 @@ fn open_in_studio(path: String) -> Result<(), String> {
 /// Abre la página del proyecto en el navegador. La dirección es fija: no se acepta ninguna desde la interfaz.
 #[tauri::command]
 fn open_repo() -> Result<(), String> {
-    const REPO: &str = "https://github.com/brunojimenez/photovisor";
+    open_in_browser("https://github.com/brunojimenez/photovisor")
+}
+
+/// Abre la página personal del autor. También fija.
+#[tauri::command]
+fn open_author() -> Result<(), String> {
+    open_in_browser("http://brunojimenez.cl")
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
     Command::new("explorer")
-        .arg(REPO)
+        .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -143,6 +153,43 @@ struct SaveConfig {
     webp_quality: u8,
     #[serde(default = "config_default_avif")]
     avif_quality: u8,
+    #[serde(default = "config_default_true")]
+    folder_previews: bool,
+    #[serde(default = "config_default_cache_mb")]
+    cache_max_mb: u32,
+    #[serde(default)]
+    language: String,
+}
+
+fn config_default_cache_mb() -> u32 {
+    cache::DEFAULT_MAX_MB
+}
+
+fn cache_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("previews"))
+}
+
+/// Limpia la caché en un hilo aparte: copias de video sin uso en 14 días y, si sigue sobre el tope, lo más viejo.
+fn prune_cache_later(app: &tauri::AppHandle, max_mb: u32) {
+    let Some(dir) = cache_dir(app) else { return };
+    std::thread::spawn(move || {
+        cache::prune(&dir, max_mb as u64 * 1024 * 1024, cache::PREVIEW_MAX_AGE, std::time::SystemTime::now());
+    });
+}
+
+#[tauri::command]
+fn cache_size(app: tauri::AppHandle) -> u64 {
+    cache_dir(&app).map(|dir| cache::size(&dir)).unwrap_or(0)
+}
+
+#[tauri::command]
+async fn cache_clear(app: tauri::AppHandle) -> Result<cache::Pruned, String> {
+    let dir = cache_dir(&app).ok_or("no hay carpeta de caché")?;
+    tauri::async_runtime::spawn_blocking(move || cache::clear(&dir)).await.map_err(|e| e.to_string())
+}
+
+fn config_default_true() -> bool {
+    true
 }
 
 fn config_default_dup() -> u32 {
@@ -182,6 +229,11 @@ fn load_config(app: tauri::AppHandle) -> config::Config {
 
 #[tauri::command]
 fn save_config(app: tauri::AppHandle, config: SaveConfig) -> Result<(), String> {
+    files::set_folder_previews(config.folder_previews);
+    let max_mb = config.cache_max_mb.clamp(128, 50_000);
+    if max_mb < config::load(&app).cache_max_mb {
+        prune_cache_later(&app, max_mb);
+    }
     config::save(
         &app,
         &config::Config {
@@ -193,6 +245,12 @@ fn save_config(app: tauri::AppHandle, config: SaveConfig) -> Result<(), String> 
             jpeg_quality: config.jpeg_quality.clamp(50, 100),
             webp_quality: config.webp_quality.clamp(30, 100),
             avif_quality: config.avif_quality.clamp(30, 100),
+            folder_previews: config.folder_previews,
+            cache_max_mb: max_mb,
+            language: match config.language.as_str() {
+                "es" | "en" | "pt" => config.language,
+                _ => "auto".into(),
+            },
         },
     )
 }
@@ -508,10 +566,17 @@ async fn strip_gps(state: tauri::State<'_, AppState>, paths: Vec<String>) -> Res
     .map_err(|e| e.to_string())
 }
 
+/// Detiene las búsquedas de parecidas en curso; responden con el error "cancelado".
+#[tauri::command]
+fn cancel_similar() {
+    extras::cancel_similar();
+}
+
 /// Grupos de fotos duplicadas o muy parecidas dentro de una carpeta (no mira subcarpetas).
 #[tauri::command]
 async fn find_similar(state: tauri::State<'_, AppState>, folder: String, max_dist: Option<u32>) -> Result<Vec<Vec<String>>, String> {
     let root = root_of(&state)?;
+    let turn = extras::similar_turn();
     tauri::async_runtime::spawn_blocking(move || {
         let dir = files::ensure_inside(&root, Path::new(&folder))?;
         let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
@@ -521,7 +586,7 @@ async fn find_similar(state: tauri::State<'_, AppState>, folder: String, max_dis
             .filter(|path| path.is_file() && files::kind_of(path) == Some("image"))
             .collect();
         paths.sort();
-        let hashes = extras::fingerprints(&paths);
+        let hashes = extras::fingerprints(&paths, turn).ok_or_else(|| "cancelado".to_string())?;
         let names: Vec<String> = paths
             .iter()
             .map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string())
@@ -903,6 +968,9 @@ pub fn run() {
             let dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(Catalog::open(&dir.join("catalog.db"))?);
+            let config = config::load(app.handle());
+            files::set_folder_previews(config.folder_previews);
+            prune_cache_later(app.handle(), config.cache_max_mb);
             announce_photovisor(&app.package_info().version.to_string());
             Ok(())
         })
@@ -910,6 +978,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_config,
             save_config,
+            cache_size,
+            cache_clear,
             open_root,
             list_dir,
             thumbnail,
@@ -917,6 +987,7 @@ pub fn run() {
             file_exif,
             strip_gps,
             find_similar,
+            cancel_similar,
             transform,
             recycle,
             delete_permanent,
@@ -929,6 +1000,7 @@ pub fn run() {
             studio_info,
             open_in_studio,
             open_repo,
+            open_author,
             open_external,
             save_edit,
             batch_images,

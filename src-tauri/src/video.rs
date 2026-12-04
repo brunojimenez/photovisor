@@ -903,6 +903,27 @@ pub fn progress_fraction(line: &str, duration: f64) -> Option<f64> {
     Some((micros / 1_000_000.0 / duration).clamp(0.0, 1.0))
 }
 
+/// Tope mientras FFmpeg corre: el 100 % lo marca solo `run_keep` cuando termina bien.
+pub const RUNNING_MAX: f64 = 0.99;
+
+/// Filtra el avance de una etapa para que la barra nunca retroceda. Al partir, FFmpeg a veces informa
+/// un `out_time` inflado (sobre todo con `-ss` o filtros de audio) y después uno menor: se ignora lo
+/// que baja y lo que no avanza, y nada pasa de `RUNNING_MAX` hasta que el proceso termina.
+#[derive(Default)]
+pub struct Monotonic {
+    best: f64,
+}
+
+impl Monotonic {
+    pub fn feed(&mut self, fraction: f64) -> Option<f64> {
+        let fraction = fraction.clamp(0.0, RUNNING_MAX);
+        (fraction > self.best).then(|| {
+            self.best = fraction;
+            fraction
+        })
+    }
+}
+
 /// Un nombre que escribió el usuario, sin los caracteres que Windows no acepta en un archivo.
 pub fn clean_name(name: &str) -> String {
     let cleaned: String = name
@@ -976,13 +997,14 @@ fn run_keep(
     });
     let stdout = child.stdout.take().expect("stdout piped");
     let mut cancelled = false;
+    let mut gate = Monotonic::default();
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         if CANCEL.load(Ordering::SeqCst) {
             let _ = child.kill();
             cancelled = true;
             break;
         }
-        if let Some(fraction) = progress_fraction(&line, duration) {
+        if let Some(fraction) = progress_fraction(&line, duration).and_then(|f| gate.feed(f)) {
             on_progress(fraction);
         }
     }
@@ -1237,6 +1259,70 @@ pub fn strip(tools: &Tools, input: &Path, count: u32, height: u32) -> Result<Vec
     Ok(bytes)
 }
 
+/// En qué segundo se saca la miniatura: al 10 % del video, para saltarse el negro del primer cuadro.
+/// Con un video de menos de un segundo se queda en el inicio.
+pub fn poster_time(duration: f64) -> f64 {
+    if duration.is_finite() && duration >= 1.0 { duration * 0.1 } else { 0.0 }
+}
+
+/// Un cuadro como JPG que cabe en `edge`×`edge` (sin agrandar). Busca al keyframe más cercano: es rápido.
+pub fn poster_args(input: &Path, time: f64, edge: u32) -> Vec<String> {
+    let mut args: Vec<String> = ["-hide_banner", "-nostdin", "-v", "error", "-noaccurate_seek", "-ss"].map(String::from).to_vec();
+    args.extend([seconds(time), "-i".into(), input.to_string_lossy().to_string()]);
+    args.extend([
+        "-frames:v".to_string(),
+        "1".into(),
+        "-an".into(),
+        "-vf".into(),
+        format!("scale='min(iw,{edge})':'min(ih,{edge})':force_original_aspect_ratio=decrease,setsar=1,format=yuvj420p"),
+        "-f".into(),
+        "image2pipe".into(),
+        "-c:v".into(),
+        "mjpeg".into(),
+        "-q:v".into(),
+        "4".into(),
+        "pipe:1".into(),
+    ]);
+    args
+}
+
+/// FFmpeg y ffprobe para las miniaturas, buscados una sola vez (sin `-version` ni `-encoders`, que son lentos).
+fn poster_tools() -> Option<&'static (PathBuf, PathBuf)> {
+    static TOOLS: std::sync::OnceLock<Option<(PathBuf, PathBuf)>> = std::sync::OnceLock::new();
+    TOOLS
+        .get_or_init(|| {
+            let ffmpeg = locate_ffmpeg()?;
+            let ffprobe = locate_ffprobe(&ffmpeg)?;
+            Some((ffmpeg, ffprobe))
+        })
+        .as_ref()
+}
+
+fn run_jpeg(program: &Path, args: &[String]) -> Option<Vec<u8>> {
+    let out = hidden(program).args(args).stderr(Stdio::null()).output().ok()?;
+    let bytes = out.stdout;
+    (bytes.len() > 4 && bytes[0] == 0xFF && bytes[1] == 0xD8).then_some(bytes)
+}
+
+/// Miniatura de un video con FFmpeg, del tamaño pedido. `None` si no hay FFmpeg o no pudo leerlo
+/// (entonces se usa la de Windows).
+pub fn poster(input: &Path, edge: u32) -> Option<Vec<u8>> {
+    let (ffmpeg, ffprobe) = poster_tools()?;
+    let duration = hidden(ffprobe)
+        .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"])
+        .arg(input)
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let time = poster_time(duration);
+    run_jpeg(ffmpeg, &poster_args(input, time, edge)).or_else(|| {
+        // Algunos archivos no permiten buscar: se prueba con el primer cuadro.
+        (time > 0.0).then(|| run_jpeg(ffmpeg, &poster_args(input, 0.0, edge))).flatten()
+    })
+}
+
 /// «2:05» para los mensajes.
 fn fmt_len(seconds: f64) -> String {
     let s = seconds.max(0.0).round() as u64;
@@ -1368,6 +1454,7 @@ pub fn make_preview(tools: &Tools, input: &Path, mtime: u64, dir: &Path, on_prog
     let name = preview_name(input, mtime);
     let output = dir.join(&name);
     if output.is_file() {
+        crate::cache::touch(&output);
         return Ok(name);
     }
     if !tools.h264.eq("libx264") {
@@ -1657,6 +1744,20 @@ mod tests {
     }
 
     #[test]
+    fn miniatura_al_diez_por_ciento_y_sin_agrandar() {
+        assert_eq!(poster_time(120.0), 12.0);
+        assert_eq!(poster_time(0.5), 0.0, "un clip cortísimo usa el inicio");
+        assert_eq!(poster_time(f64::NAN), 0.0);
+        let args = poster_args(Path::new(r"C:\v\a.mp4"), 12.0, 480);
+        let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
+        assert_eq!(at("-ss").as_deref(), Some("12.000"));
+        assert!(args.iter().position(|a| a == "-ss") < args.iter().position(|a| a == "-i"), "busca antes de abrir: rápido");
+        let vf = at("-vf").unwrap();
+        assert!(vf.contains("min(iw,480)") && vf.contains("force_original_aspect_ratio=decrease"), "{vf}");
+        assert_eq!(at("-frames:v").as_deref(), Some("1"));
+    }
+
+    #[test]
     fn trozo_rapido_va_en_silencio_con_pista() {
         let fast = |speed| Segment { speed: Some(speed), ..seg(0.0, 16.0) };
         let edit = Edit { volume: 2.0, normalize: true, fade_in: 1.0, ..Edit::default() };
@@ -1713,6 +1814,21 @@ mod tests {
         assert_eq!(progress_fraction("out_time_us=N/A", 3.0), None);
         assert_eq!(progress_fraction("frame=12", 3.0), None);
         assert_eq!(progress_fraction("out_time_us=100", 0.0), None);
+    }
+
+    #[test]
+    fn la_barra_no_retrocede_ni_llega_a_100_antes_de_terminar() {
+        let mut gate = Monotonic::default();
+        // Lo que vio el usuario: 100 % al partir y luego 80 %.
+        assert_eq!(gate.feed(1.0), Some(RUNNING_MAX), "un out_time inflado no marca 100 %");
+        assert_eq!(gate.feed(0.8), None, "no retrocede");
+        assert_eq!(gate.feed(0.99), None, "igual tampoco avisa");
+
+        let mut gate = Monotonic::default();
+        assert_eq!(gate.feed(0.2), Some(0.2));
+        assert_eq!(gate.feed(0.1), None);
+        assert_eq!(gate.feed(0.5), Some(0.5));
+        assert_eq!(gate.feed(-1.0), None);
     }
 
     #[test]

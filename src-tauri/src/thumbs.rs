@@ -240,10 +240,13 @@ fn encode_jpeg(image: &DynamicImage, edge: u32) -> Vec<u8> {
 }
 
 pub fn cached_jpeg(dir: &Path, path: &Path, mtime: u64, edge: u32) -> Option<Vec<u8>> {
-    let bytes = std::fs::read(dir.join(cache_name(path, mtime, edge))).ok()?;
+    let file = dir.join(cache_name(path, mtime, edge));
+    let bytes = std::fs::read(&file).ok()?;
     if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
         None
     } else {
+        // Recién usada: la limpieza borra primero lo que lleva más tiempo sin leerse.
+        crate::cache::touch(&file);
         Some(bytes)
     }
 }

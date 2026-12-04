@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { mediaUrl, type Entry, type FileInfo, type Meta } from "./api";
 import { formatSize } from "./format";
+import { t } from "./i18n";
 import { RatingBar } from "./Rating";
 import { LookBar, LookPreview, rememberLook } from "./LookBar";
 import type { Preset } from "./editor/editorPresets";
-import { ChevronGlyph, FitGlyph, KindBadge, RatioGlyph, StudioGlyph } from "./icons";
+import { ChevronGlyph, CullGlyph, FitGlyph, KindBadge, RatioGlyph, StudioGlyph } from "./icons";
 import { ArrowLeft, Film, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal, Trash2 } from "lucide-react";
 
 type Props = {
@@ -18,6 +19,10 @@ type Props = {
   thumbRev: number;
   onClose: () => void;
   onToggleFilmstrip: () => void;
+  /** Entra al modo Seleccionar (me quedo / descarto). */
+  onCull: () => void;
+  /** El editor está encima: al volver se repite la luz neón del botón Editar. */
+  covered?: boolean;
   onEdit: () => void;
   onDelete: () => void;
   busy: boolean;
@@ -41,6 +46,13 @@ type Props = {
 
 export function Viewer(props: Props) {
   const stage = useRef<HTMLDivElement>(null);
+  // Editar y Volver se marcan al abrir el visor y al volver del editor: cuenta las vueltas para repetir la luz neón.
+  const [returns, setReturns] = useState(0);
+  const wasCovered = useRef(!!props.covered);
+  useEffect(() => {
+    if (wasCovered.current && !props.covered) setReturns((n) => n + 1);
+    wasCovered.current = !!props.covered;
+  }, [props.covered]);
   const drag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const [fit, setFit] = useState<"fit" | "ratio" | "native">("fit");
   const url = mediaUrl(props.file.path, props.file.modifiedMs);
@@ -55,6 +67,38 @@ export function Viewer(props: Props) {
   const index = props.files.findIndex((entry) => entry.path === props.file.path);
   const previous = index > 0 ? props.files[index - 1] : null;
   const following = index >= 0 && index < props.files.length - 1 ? props.files[index + 1] : null;
+
+  // Precarga: la siguiente foto y después la anterior quedan decodificadas en memoria, así al avanzar
+  // se ven al tiro. Solo fotos (un video pesa mucho para tenerlo cargado sin verlo). Lo que deja de ser
+  // vecino se suelta, así nunca hay más de dos fotos extra en memoria.
+  const preloaded = useRef(new Map<string, HTMLImageElement>());
+  const nextUrl = following?.kind === "image" ? mediaUrl(following.path, following.modifiedMs) : "";
+  const prevUrl = previous?.kind === "image" ? mediaUrl(previous.path, previous.modifiedMs) : "";
+  useEffect(() => {
+    const keep = [nextUrl, prevUrl].filter(Boolean);
+    const cache = preloaded.current;
+    for (const [src, img] of cache) {
+      if (!keep.includes(src)) {
+        img.src = "";
+        cache.delete(src);
+      }
+    }
+    for (const src of keep) {
+      if (cache.has(src)) continue;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = src;
+      img.decode().catch(() => undefined);
+      cache.set(src, img);
+    }
+  }, [nextUrl, prevUrl]);
+  useEffect(() => {
+    const cache = preloaded.current;
+    return () => {
+      cache.forEach((img) => (img.src = ""));
+      cache.clear();
+    };
+  }, []);
 
   useEffect(() => {
     const el = stage.current;
@@ -71,7 +115,7 @@ export function Viewer(props: Props) {
   return (
     <div className="viewer">
       <div className="viewer-bar">
-        <button className="icon-btn" title="Volver (Esc)" aria-label="Volver" onClick={props.onClose}>
+        <button key={`volver-${returns}`} className="icon-btn neon-ring" title={t("Volver (Esc)")} aria-label={t("Volver")} onClick={props.onClose}>
           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden />
         </button>
         <strong>{props.file.name}</strong>
@@ -81,11 +125,11 @@ export function Viewer(props: Props) {
             .join(" · ")}
         </span>
         <RatingBar meta={props.meta} onRate={props.onRate} onLabel={props.onLabel} />
-        <div className="seg" role="group" aria-label="Ajuste">
+        <div className="seg" role="group" aria-label={t("Ajuste")}>
           <button
             className={fit === "fit" ? "on" : ""}
-            title="Ajustar"
-            aria-label="Ajustar"
+            title={t("Ajustar")}
+            aria-label={t("Ajustar")}
             onClick={() => {
               setFit("fit");
               props.onZoom(1);
@@ -94,52 +138,57 @@ export function Viewer(props: Props) {
           >
             <FitGlyph />
           </button>
-          <button className={fit === "ratio" ? "on" : ""} title="Mantener relación" aria-label="Mantener relación" onClick={() => setFit("ratio")}>
+          <button className={fit === "ratio" ? "on" : ""} title={t("Mantener relación")} aria-label={t("Mantener relación")} onClick={() => setFit("ratio")}>
             <RatioGlyph />
           </button>
-          <button className={fit === "native" ? "on" : ""} title="Tamaño normal" aria-label="Tamaño normal" onClick={() => setFit("native")}>
+          <button className={fit === "native" ? "on" : ""} title={t("Tamaño normal")} aria-label={t("Tamaño normal")} onClick={() => setFit("native")}>
             <NativeGlyph />
           </button>
         </div>
         {props.file.kind !== "video" && (
-          <div className="seg" role="group" aria-label="Girar">
-            <button title="Girar a la izquierda" aria-label="Girar a la izquierda" disabled={props.busy} onClick={() => props.onRotate("left")}>
+          <div className="seg" role="group" aria-label={t("Girar")}>
+            <button title={t("Girar a la izquierda")} aria-label={t("Girar a la izquierda")} disabled={props.busy} onClick={() => props.onRotate("left")}>
               <RotateCcw size={16} strokeWidth={1.75} aria-hidden />
             </button>
-            <button title="Girar a la derecha" aria-label="Girar a la derecha" disabled={props.busy} onClick={() => props.onRotate("right")}>
+            <button title={t("Girar a la derecha")} aria-label={t("Girar a la derecha")} disabled={props.busy} onClick={() => props.onRotate("right")}>
               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
             </button>
           </div>
         )}
+        <span key={props.covered ? "tapado" : "visible"} className="neon-frame viewer-frame">
         <button
-          className="icon-btn primary"
+          className="main-act primary"
           onClick={props.onEdit}
           disabled={!props.canEdit}
-          title={props.file.kind === "video" ? "Editar video: trozos y efectos (E)" : "Editar (E)"}
-          aria-label="Editar"
+          title={props.file.kind === "video" ? t("Editar video: trozos y efectos (E)") : t("Editar (E)")}
         >
           <SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden />
+          <span>{t("Editar")}</span>
         </button>
-        <button className="icon-btn del" title="Eliminar" aria-label="Eliminar" disabled={props.busy} onClick={props.onDelete}>
+        </span>
+        <button className="icon-btn del" title={t("Eliminar")} aria-label={t("Eliminar")} disabled={props.busy} onClick={props.onDelete}>
           <Trash2 size={16} strokeWidth={1.75} aria-hidden />
         </button>
         {props.onStudio && (
-          <button className="icon-btn" title="Abrir en el Studio (IA: prompts, motores, quitar fondo, ampliar…)" aria-label="Abrir en el Studio" onClick={props.onStudio}>
+          <button className="icon-btn" title={t("Abrir en el Studio (IA: prompts, motores, quitar fondo, ampliar…)")} aria-label={t("Abrir en el Studio")} onClick={props.onStudio}>
             <StudioGlyph />
           </button>
         )}
+        <button className="icon-btn" title={t("Seleccionar las mejores: → me quedo, ← descarto · S")} aria-label={t("Seleccionar las mejores")} onClick={props.onCull}>
+          <CullGlyph />
+        </button>
         <button
           className={props.playing ? "icon-btn on" : "icon-btn"}
-          title={props.playing ? "Detener presentación" : "Presentación"}
-          aria-label={props.playing ? "Detener presentación" : "Presentación"}
+          title={props.playing ? t("Detener presentación") : t("Presentación")}
+          aria-label={props.playing ? t("Detener presentación") : t("Presentación")}
           onClick={props.onTogglePlay}
         >
           {props.playing ? <Pause size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />}
         </button>
         <button
           className={props.filmstrip ? "icon-btn on" : "icon-btn"}
-          title={props.filmstrip ? "Ocultar tira" : "Mostrar tira"}
-          aria-label={props.filmstrip ? "Ocultar tira" : "Mostrar tira"}
+          title={props.filmstrip ? t("Ocultar tira") : t("Mostrar tira")}
+          aria-label={props.filmstrip ? t("Ocultar tira") : t("Mostrar tira")}
           onClick={props.onToggleFilmstrip}
         >
           <Film size={16} strokeWidth={1.75} aria-hidden />
@@ -221,8 +270,8 @@ export function Viewer(props: Props) {
         )}
         <button
           className="nav-arrow left"
-          title="Anterior"
-          aria-label="Anterior"
+          title={t("Anterior")}
+          aria-label={t("Anterior")}
           disabled={!previous}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => previous && props.onFocus(previous.path)}
@@ -231,8 +280,8 @@ export function Viewer(props: Props) {
         </button>
         <button
           className="nav-arrow right"
-          title="Siguiente"
-          aria-label="Siguiente"
+          title={t("Siguiente")}
+          aria-label={t("Siguiente")}
           disabled={!following}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => following && props.onFocus(following.path)}

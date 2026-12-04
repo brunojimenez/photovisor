@@ -13,6 +13,7 @@ import {
   fileExif,
   stripGps,
   findSimilar,
+  cancelSimilar,
   type ExifSummary,
   COMPUTER,
   goUp as goUpApi,
@@ -20,6 +21,7 @@ import {
   studioInfo,
   openInStudio as openInStudioApi,
   openRepo,
+  openAuthor,
   listDir,
   listDrives,
   quickAccess,
@@ -42,6 +44,8 @@ import {
   transform,
   userFolder,
   mediaUrl,
+  cacheSize,
+  cacheClear,
   type BatchReport,
   type Config,
   type Entry,
@@ -51,6 +55,7 @@ import {
 import {
   bytesToBase64,
   fileExt,
+  formatBig,
   formatSize,
   formatWhen,
   sortEntries,
@@ -63,11 +68,18 @@ import { renderLookBlob } from "./LookBar";
 import type { Preset } from "./editor/editorPresets";
 import { Badge, LABELS, RatingBar } from "./Rating";
 import { Breadcrumb } from "./Breadcrumb";
+import { HeadMenu, MenuItem } from "./HeadMenu";
+import { Compare, COMPARE_MAX } from "./Compare";
+import { Cull } from "./Cull";
+import { tally } from "./cullMath";
+import { HardDrive, ImageIcon, Info, MessageSquareWarning, Palette, type LucideIcon } from "lucide-react";
+import { KeysPanel } from "./KeysPanel";
 import { Tree } from "./Tree";
+import { N_, setLang, t, tn, useLang } from "./i18n";
 import { Viewer } from "./Viewer";
 import {
-  ChevronGlyph, CloseGlyph, CompareGlyph, CopyGlyph, CutGlyph, EditGlyph, SettingsGlyph, StampGlyph, SpinnerGlyph, ToolsGlyph, DownGlyph, FilterGlyph, FitGlyph, FolderGlyph, GridGlyph, LargeGlyph, LinesGlyph,
-  FileGlyph, MoveGlyph, NameGlyph, NewFolderGlyph, RefreshGlyph, OpenGlyph, PathGlyph, RenameGlyph, RevealGlyph, PanelGlyph, PasteGlyph, RatioGlyph, SelectTypeGlyph, SizeGlyph, StudioGlyph, TrashGlyph, TypeGlyph, UpGlyph,
+  ChevronGlyph, CompareGlyph, CullGlyph, CopyGlyph, CutGlyph, EditGlyph, ViewGlyph, SettingsGlyph, StampGlyph, SpinnerGlyph, ToolsGlyph, DownGlyph, FilterGlyph, FitGlyph, FolderGlyph, GridGlyph, LargeGlyph, LinesGlyph,
+  FileGlyph, MoveGlyph, NameGlyph, NewFolderGlyph, RefreshGlyph, MoreGlyph, KeysGlyph, CheckGlyph, OpenGlyph, PathGlyph, RenameGlyph, RevealGlyph, PanelGlyph, PasteGlyph, RatioGlyph, SelectTypeGlyph, SizeGlyph, StudioGlyph, TrashGlyph, TypeGlyph, UpGlyph,
   KindBadge,
 } from "./icons";
 
@@ -96,7 +108,20 @@ const EMPTY_CONFIG: Config = {
   jpegQuality: 95,
   webpQuality: 90,
   avifQuality: 80,
+  folderPreviews: true,
+  cacheMaxMb: 1024,
+  language: "auto",
 };
+
+type SettingsTab = "about" | "look" | "photos" | "storage" | "confirm";
+/** Pestañas de Configuración: la primera es la del programa, las demás los ajustes. */
+const SETTINGS_TABS: [SettingsTab, string, LucideIcon][] = [
+  ["about", N_("Acerca de"), Info],
+  ["look", N_("Apariencia"), Palette],
+  ["photos", N_("Fotos"), ImageIcon],
+  ["storage", N_("Almacenamiento"), HardDrive],
+  ["confirm", N_("Confirmaciones"), MessageSquareWarning],
+];
 
 const LAYOUT_KEY = "pv.layout";
 
@@ -132,6 +157,7 @@ function readLayout(): Partial<Layout> {
 const SAVED = readLayout();
 
 export default function App() {
+  useLang();
   const [config, setConfig] = useState<Config>(EMPTY_CONFIG);
   const [root, setRoot] = useState<string | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
@@ -153,8 +179,9 @@ export default function App() {
   const [forgetDiscard, setForgetDiscard] = useState(false);
   const [clip, setClip] = useState<{ paths: string[]; cut: boolean } | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [pair, setPair] = useState<[Entry, Entry] | null>(null);
-  const [typeMenu, setTypeMenu] = useState(false);
+  const [compareFiles, setCompareFiles] = useState<Entry[] | null>(null);
+  const [cullItems, setCullItems] = useState<Entry[] | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [meta, setMeta] = useState<Record<string, Meta>>({});
   const [filterRating, setFilterRating] = useState(0);
   const [filterLabel, setFilterLabel] = useState("");
@@ -167,6 +194,7 @@ export default function App() {
   });
   const [dupCount, setDupCount] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("about");
   const [batchOpen, setBatchOpen] = useState(false);
   const [appVersion, setAppVersion] = useState("");
   useEffect(() => {
@@ -229,6 +257,9 @@ export default function App() {
   const thumbs = useRef<Record<string, string>>({});
   const sharpBest = useRef<Record<string, { edge: number; url: string }>>({});
   const queuedFast = useRef(new Set<string>());
+  // Mosaico de carpetas: pide solo la rápida (caché de Windows). Si Windows no la tiene, se pide una nítida chica.
+  const fastFailed = useRef(new Set<string>());
+  const wantsFallback = useRef(new Set<string>());
   const queuedSharp = useRef(new Set<string>());
   const fastJobs = useRef<Entry[]>([]);
   const sharpJobs = useRef<{ entry: Entry; edge: number }[]>([]);
@@ -250,7 +281,10 @@ export default function App() {
       fastRunning.current += 1;
       thumbnail(entry.path, 256, "fast")
         .then((data) => rememberThumb(`${base}|fast`, `data:image/jpeg;base64,${data}`))
-        .catch(() => undefined)
+        .catch(() => {
+          fastFailed.current.add(base);
+          if (wantsFallback.current.delete(base)) requestThumb(entry, MOSAIC_FALLBACK_EDGE);
+        })
         .finally(() => {
           fastRunning.current -= 1;
           pumpFast();
@@ -279,9 +313,14 @@ export default function App() {
     }
   }
 
+  /** `edge` 0 = solo la rápida (mosaico); si la rápida no existe, cae a una nítida de `MOSAIC_FALLBACK_EDGE`. */
   function requestThumb(entry: Entry, edge: number) {
     if (!isMedia(entry)) return;
     const base = `${entry.path}|${entry.modifiedMs}`;
+    if (edge === 0) {
+      if (fastFailed.current.has(base)) edge = MOSAIC_FALLBACK_EDGE;
+      else if (!thumbs.current[`${base}|fast`]) wantsFallback.current.add(base);
+    }
     if (!thumbs.current[`${base}|fast`] && !queuedFast.current.has(base)) {
       queuedFast.current.add(base);
       fastJobs.current.push(entry);
@@ -380,6 +419,7 @@ export default function App() {
     void (async () => {
       const loaded = await loadConfig().catch(() => EMPTY_CONFIG);
       if (!live) return;
+      setLang(loaded.language ?? "auto");
       setConfig(loaded);
       const found = await listDrives().catch(() => [] as Entry[]);
       if (!live) return;
@@ -424,7 +464,7 @@ export default function App() {
         setExpanded(new Set([COMPUTER, ...steps]));
         pushTrail(view.path);
       } catch {
-        if (live) setToast("No se pudo abrir la carpeta.");
+        if (live) setToast(t("No se pudo abrir la carpeta."));
       }
     })();
     return () => {
@@ -446,7 +486,7 @@ export default function App() {
   openArgsRef.current = (args) => {
     if (!args.path) return;
     if (editing && editorDirty) {
-      setToast("Guarda o descarta la edición actual para abrir la foto que llegó del estudio.");
+      setToast(t("Guarda o descarta la edición actual para abrir la foto que llegó del estudio."));
       return;
     }
     void openPath(args.path)
@@ -469,12 +509,12 @@ export default function App() {
   async function openInStudio() {
     const entry = shown.find((item) => item.path === focus);
     if (entry?.kind !== "image") {
-      setToast("Elige una foto para abrirla en el estudio.");
+      setToast(t("Elige una foto para abrirla en el estudio."));
       return;
     }
     try {
       await openInStudioApi(entry.path);
-      setToast("Abriendo el Studio con esta foto…");
+      setToast(t("Abriendo el Studio con esta foto…"));
     } catch (error) {
       setToast(String(error instanceof Error ? error.message : error));
     }
@@ -594,7 +634,7 @@ export default function App() {
     if (!focus) return;
     try {
       const report = await stripGps([focus]);
-      setToast(report.done.length > 0 ? "Ubicación quitada del archivo." : report.errors[0] ?? "Esta foto no tenía ubicación.");
+      setToast(report.done.length > 0 ? t("Ubicación quitada del archivo.") : report.errors[0] ?? t("Esta foto no tenía ubicación."));
       setExif(await fileExif(focus));
     } catch (error) {
       setToast(String(error));
@@ -659,7 +699,7 @@ export default function App() {
       setDupCount(groups.length);
       setDupes(groups);
     } catch (error) {
-      setToast(String(error));
+      setToast(String(error) === "cancelado" ? t("Búsqueda de duplicados cancelada.") : String(error));
     } finally {
       setDupBusy(false);
     }
@@ -797,11 +837,11 @@ export default function App() {
     const full = files.filter((entry) => paths.includes(entry.path) && entry.kind === "dir" && folderCount(entry) > 0);
     if (full.length > 0) {
       const detail = full.map((entry) => `• ${entry.name}: ${folderSummary(entry)}`).join("\n");
-      const yes = await ask(`Estas carpetas tienen contenido:\n\n${detail}\n\n¿Las envío igual a la papelera?`, {
-        title: "Eliminar carpeta con contenido",
+      const yes = await ask(t("Estas carpetas tienen contenido:\n\n{detail}\n\n¿Las envío igual a la papelera?", { detail }), {
+        title: t("Eliminar carpeta con contenido"),
         kind: "warning",
-        okLabel: "Enviar a la papelera",
-        cancelLabel: "Cancelar",
+        okLabel: t("Enviar a la papelera"),
+        cancelLabel: t("Cancelar"),
       });
       if (!yes) return;
     }
@@ -861,15 +901,18 @@ export default function App() {
         return;
       }
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (event.key === "?" && !editing && !renamingRef.current) {
+        event.preventDefault();
+        setKeysOpen(true);
+        return;
+      }
       if (confirmDiscard) {
         if (event.key === "Escape") setConfirmDiscard(false);
         return;
       }
       if (editing || renamingRef.current) return;
-      if (pair) {
-        if (event.key === "Escape") setPair(null);
-        return;
-      }
+      // El comparador y el modo Seleccionar manejan sus propias teclas.
+      if (compareFiles || cullItems) return;
       if (confirmPaths) {
         if (event.key === "Escape") setConfirmPaths(null);
         return;
@@ -883,6 +926,16 @@ export default function App() {
       if (event.altKey && event.key === "ArrowRight") {
         event.preventDefault();
         void travel(1);
+        return;
+      }
+      if (!ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        openCull();
+        return;
+      }
+      if (!ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "c" && !viewer) {
+        event.preventDefault();
+        openCompare();
         return;
       }
       if (ctrl && event.shiftKey && event.key.toLowerCase() === "n" && !viewer) {
@@ -1036,7 +1089,7 @@ export default function App() {
     try {
       const path = await createFolder(current);
       await refresh(current, [path], 0);
-      const name = path.split(/[\\/]/).pop() ?? "Nueva carpeta";
+      const name = path.split(/[\\/]/).pop() ?? t("Nueva carpeta");
       startRename({ path, name } as Entry);
     } catch (error) {
       setToast(String(error));
@@ -1069,9 +1122,9 @@ export default function App() {
     if (paths.length === 0) return;
     try {
       await navigator.clipboard.writeText(paths.join("\n"));
-      setToast(paths.length === 1 ? "Ruta copiada." : `${paths.length} rutas copiadas.`);
+      setToast(tn(paths.length, "Ruta copiada.", "{n} rutas copiadas."));
     } catch {
-      setToast("No se pudo copiar la ruta.");
+      setToast(t("No se pudo copiar la ruta."));
     }
   }
 
@@ -1125,7 +1178,7 @@ export default function App() {
   }
 
   async function chooseFolder() {
-    const selected = await open({ directory: true, multiple: false, title: "Abrir carpeta" });
+    const selected = await open({ directory: true, multiple: false, title: t("Abrir carpeta") });
     if (typeof selected === "string") openPathRef.current(selected);
   }
 
@@ -1188,6 +1241,15 @@ export default function App() {
     setEditing(true);
   }
 
+  // Al entrar a un editor, el video de la vista previa o del visor queda montado detrás:
+  // pausarlo para que no siga sonando.
+  useEffect(() => {
+    if (!editing) return;
+    document.querySelectorAll("video").forEach((video) => {
+      if (!video.closest(".editor")) video.pause();
+    });
+  }, [editing]);
+
   useEffect(() => {
     setEditBase(editing && focused ? mediaUrl(focused.path, focused.modifiedMs) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1209,7 +1271,7 @@ export default function App() {
       setSelected([saved]);
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      setToast(mode === "replace" ? `Look «${preset.label}» aplicado a la foto.` : `Copia con el look «${preset.label}» guardada.`);
+      setToast(mode === "replace" ? t("Look «{look}» aplicado a la foto.", { look: preset.label }) : t("Copia con el look «{look}» guardada.", { look: preset.label }));
     } catch (error) {
       setToast(String(error));
     }
@@ -1230,7 +1292,7 @@ export default function App() {
     setEditBase(mediaUrl(saved, entry?.modifiedMs ?? Date.now()));
     setEditorDirty(false);
     setEditorKey((value) => value + 1);
-    setToast(mode === "replace" ? "Imagen guardada. Sigues editando sobre el resultado." : "Copia guardada. Sigues editando sobre la copia.");
+    setToast(mode === "replace" ? t("Imagen guardada. Sigues editando sobre el resultado.") : t("Copia guardada. Sigues editando sobre la copia."));
   }
 
   function pushTrail(path: string) {
@@ -1258,11 +1320,11 @@ export default function App() {
   function copySelection(cut: boolean) {
     const paths = targets();
     if (paths.length === 0) {
-      setToast("No hay nada seleccionado.");
+      setToast(t("No hay nada seleccionado."));
       return;
     }
     setClip({ paths, cut });
-    setToast(cut ? (paths.length === 1 ? "Listo para mover." : `${paths.length} listos para mover.`) : paths.length === 1 ? "Copiado." : `${paths.length} copiados.`);
+    setToast(cut ? tn(paths.length, "Listo para mover.", "{n} listos para mover.") : tn(paths.length, "Copiado.", "{n} copiados."));
   }
 
   async function doPaste() {
@@ -1301,10 +1363,10 @@ export default function App() {
       const name = dest.split(/[\\/]/).filter(Boolean).pop() ?? dest;
       const n = report.done.length;
       const parts: string[] = [];
-      if (n > 0) parts.push(`${n} movido${n === 1 ? "" : "s"} a «${name}».`);
-      if (report.skipped.length > 0) parts.push(report.skipped.length === 1 && n === 0 ? "Ya estaba en esa carpeta." : `${report.skipped.length} ya estaba${report.skipped.length === 1 ? "" : "n"} ahí.`);
+      if (n > 0) parts.push(tn(n, "{n} movido a «{name}».", "{n} movidos a «{name}».", { name }));
+      if (report.skipped.length > 0) parts.push(report.skipped.length === 1 && n === 0 ? t("Ya estaba en esa carpeta.") : tn(report.skipped.length, "{n} ya estaba ahí.", "{n} ya estaban ahí."));
       if (report.errors.length > 0) parts.push(report.errors[0]);
-      setToast(parts.join(" ") || "Sin cambios");
+      setToast(parts.join(" ") || t("Sin cambios"));
     } catch (error) {
       setToast(String(error));
     } finally {
@@ -1316,7 +1378,7 @@ export default function App() {
   async function pickMoveDest() {
     const paths = targets();
     if (paths.length === 0 || !current || current === COMPUTER || busy) return;
-    const dest = await open({ directory: true, multiple: false, title: "Mover a…", defaultPath: current });
+    const dest = await open({ directory: true, multiple: false, title: t("Mover a…"), defaultPath: current });
     if (typeof dest === "string") await moveInto(dest, paths);
   }
 
@@ -1325,25 +1387,94 @@ export default function App() {
     setSelected(shown.map((entry) => entry.path));
     setFocus((current) => current ?? shown[0].path);
     anchor.current = 0;
-    setToast(`${shown.length} seleccionados. Supr los manda a la papelera.`);
+    setToast(t("{n} seleccionados. Supr los manda a la papelera.", { n: shown.length }));
   }
 
   function selectType(ext: string) {
     const paths = shown.filter((entry) => (fileExt(entry.name) || entry.kind) === ext).map((entry) => entry.path);
     setSelected(paths);
     setFocus(paths[0] ?? null);
-    setTypeMenu(false);
+  }
+
+  function openCull() {
+    if (!current || current === COMPUTER) return;
+    if (photos.length === 0) {
+      setToast(t("No hay fotos ni videos para seleccionar en esta carpeta."));
+      return;
+    }
+    setPlaying(false);
+    setViewer(false);
+    // Lista fija mientras se elige: si hay un filtro por color, marcar no debe mover las fotos.
+    setCullItems(photos);
+  }
+
+  /** Pone la misma etiqueta a varias rutas ("" la quita). La usa el modo Seleccionar. */
+  async function setLabelOf(paths: string[], label: string) {
+    setMeta((prev) => {
+      const next = { ...prev };
+      for (const path of paths) {
+        const merged = { rating: next[path]?.rating ?? 0, label };
+        if (!merged.rating && !merged.label) delete next[path];
+        else next[path] = merged;
+      }
+      return next;
+    });
+    try {
+      await catalogSet(paths, null, label);
+    } catch (error) {
+      setToast(String(error));
+    }
+  }
+
+  async function trashCulled(paths: string[]) {
+    const yes = await ask(tn(paths.length, "¿Envío la foto descartada a la papelera? Se puede recuperar desde la papelera de Windows.", "¿Envío las {n} fotos descartadas a la papelera? Se pueden recuperar desde la papelera de Windows."), {
+      title: t("Descartadas a la papelera"),
+      kind: "warning",
+      okLabel: t("Enviar a la papelera"),
+      cancelLabel: t("Cancelar"),
+    });
+    if (!yes) return;
+    await remove(false, paths);
+    setCullItems(null);
+  }
+
+  async function moveKept(paths: string[], pick: boolean) {
+    if (!current || current === COMPUTER) return;
+    if (pick) {
+      const dest = await open({ directory: true, multiple: false, title: t("Mover las {n} elegidas a…", { n: paths.length }), defaultPath: current });
+      if (typeof dest !== "string") return;
+      setCullItems(null);
+      await moveInto(dest, paths);
+      return;
+    }
+    try {
+      let dest = files.find((entry) => entry.kind === "dir" && entry.name.toLowerCase() === "elegidas")?.path;
+      if (!dest) dest = await renameFile(await createFolder(current), "elegidas");
+      setCullItems(null);
+      await moveInto(dest, paths);
+    } catch (error) {
+      setToast(String(error));
+    }
   }
 
   function openCompare() {
     const images = shown.filter((entry) => selected.includes(entry.path) && entry.kind === "image");
     if (images.length < 2) {
-      setToast("Elegí dos fotos para comparar.");
+      setToast(t("Selecciona entre 2 y 4 fotos para comparar."));
       return;
     }
+    if (images.length > COMPARE_MAX) setToast(t("Se comparan las primeras {max} de las {n} elegidas.", { max: COMPARE_MAX, n: images.length }));
     setPlaying(false);
     setViewer(false);
-    setPair([images[0], images[1]]);
+    setCompareFiles(images.slice(0, COMPARE_MAX));
+  }
+
+  async function trashFromCompare(paths: string[]) {
+    await remove(false, paths);
+    setCompareFiles((list) => {
+      const rest = (list ?? []).filter((entry) => !paths.includes(entry.path));
+      return rest.length >= 2 ? rest : null;
+    });
   }
 
   async function openInTree(path: string, record = true) {
@@ -1390,6 +1521,39 @@ export default function App() {
     }
   }
 
+  // Peso de la caché: se mide al abrir Configuración.
+  const [cacheBytes, setCacheBytes] = useState<number | null>(null);
+  const [cacheBusy, setCacheBusy] = useState(false);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    setCacheBytes(null);
+    void cacheSize().then(setCacheBytes).catch(() => setCacheBytes(null));
+  }, [settingsOpen]);
+
+  async function emptyCache() {
+    setCacheBusy(true);
+    try {
+      const done = await cacheClear();
+      setCacheBytes(done.left);
+      setToast(done.removed > 0 ? t("Caché vaciada: {size} liberados.", { size: formatBig(done.freed) }) : t("La caché ya estaba vacía."));
+    } catch (error) {
+      setToast(String(error));
+    } finally {
+      setCacheBusy(false);
+    }
+  }
+
+  async function setFolderPreviews(value: boolean) {
+    const next = { ...config, folderPreviews: value };
+    setConfig(next);
+    try {
+      await saveConfig(next);
+      await refreshList();
+    } catch (error) {
+      setToast(String(error));
+    }
+  }
+
   async function setFilmstrip(value: boolean) {
     const next = { ...config, filmstrip: value };
     setConfig(next);
@@ -1421,6 +1585,7 @@ export default function App() {
   }, [viewer, playing, focus, shown]);
 
   const focused = shown.find((entry) => entry.path === focus) ?? null;
+  const selectedImages = shown.filter((entry) => entry.kind === "image" && selected.includes(entry.path)).length;
   const typeNames = [...new Set(photos.map((entry) => fileExt(entry.name) || entry.kind))].sort();
   const rows = Math.ceil(shown.length / columns);
 
@@ -1468,26 +1633,26 @@ export default function App() {
       {foldersOpen ? (
       <aside className="side" style={{ width: sideW }}>
         <div className="side-tools">
-          <button className="icon-btn" title="Ocultar carpetas" aria-label="Ocultar carpetas" onClick={() => setFoldersOpen(false)}>
+          <button className="icon-btn" title={t("Ocultar carpetas")} aria-label={t("Ocultar carpetas")} onClick={() => setFoldersOpen(false)}>
             <PanelGlyph open />
           </button>
-          <button className="icon-btn" title="Subir (Alt+↑)" aria-label="Subir" onClick={() => void goUp()}>
+          <button className="icon-btn" title={t("Subir (Alt+↑)")} aria-label={t("Subir")} onClick={() => void goUp()}>
             <UpGlyph />
           </button>
-          <button className="icon-btn" title="Atrás (Alt+←)" aria-label="Atrás" disabled={trailMark.at <= 0} onClick={() => void travel(-1)}>
+          <button className="icon-btn" title={t("Atrás (Alt+←)")} aria-label={t("Atrás")} disabled={trailMark.at <= 0} onClick={() => void travel(-1)}>
             <ChevronGlyph dir="left" />
           </button>
-          <button className="icon-btn" title="Adelante (Alt+→)" aria-label="Adelante" disabled={trailMark.at < 0 || trailMark.at >= trailMark.len - 1} onClick={() => void travel(1)}>
+          <button className="icon-btn" title={t("Adelante (Alt+→)")} aria-label={t("Adelante")} disabled={trailMark.at < 0 || trailMark.at >= trailMark.len - 1} onClick={() => void travel(1)}>
             <ChevronGlyph dir="right" />
           </button>
-          <button className="icon-btn gold" title="Abrir carpeta" aria-label="Abrir carpeta" onClick={() => void chooseFolder()}>
+          <button className="icon-btn gold" title={t("Abrir carpeta")} aria-label={t("Abrir carpeta")} onClick={() => void chooseFolder()}>
             <FolderGlyph />
           </button>
-          <div className="seg" role="group" aria-label="Ver carpetas">
-            <button className={folderView === "list" ? "on" : ""} title="Carpetas en lista" aria-label="Carpetas en lista" onClick={() => setFolderView("list")}>
+          <div className="seg" role="group" aria-label={t("Ver carpetas")}>
+            <button className={folderView === "list" ? "on" : ""} title={t("Carpetas en lista")} aria-label={t("Carpetas en lista")} onClick={() => setFolderView("list")}>
               <LinesGlyph />
             </button>
-            <button className={folderView === "grid" ? "on" : ""} title="Carpetas en grilla" aria-label="Carpetas en grilla" onClick={() => setFolderView("grid")}>
+            <button className={folderView === "grid" ? "on" : ""} title={t("Carpetas en grilla")} aria-label={t("Carpetas en grilla")} onClick={() => setFolderView("grid")}>
               <GridGlyph />
             </button>
           </div>
@@ -1505,7 +1670,7 @@ export default function App() {
         ) : (
           <div className="folder-grid">
             {(current && current !== COMPUTER ? (children[current] ?? []).filter((entry) => entry.kind === "dir") : drives).length === 0 && (
-              <p className="folder-empty">No hay carpetas adentro.</p>
+              <p className="folder-empty">{t("No hay carpetas adentro.")}</p>
             )}
             {(current && current !== COMPUTER ? (children[current] ?? []).filter((entry) => entry.kind === "dir") : drives).map((dir) => (
               <button key={dir.path} className="folder-tile" title={dir.name} onClick={() => void openInTree(dir.path)}>
@@ -1515,25 +1680,25 @@ export default function App() {
             ))}
           </div>
         )}
-        {previewOpen && <div className="split-y" title="Arrastrá para cambiar el preview" onPointerDown={dragPreview} />}
+        {previewOpen && <div className="split-y" title={t("Arrastra para cambiar el alto")} onPointerDown={dragPreview} />}
         <div className={previewOpen ? "preview" : "preview closed"} style={previewOpen ? { height: previewH } : undefined}>
           <button type="button" className="tree-section tree-section-btn preview-head" aria-expanded={previewOpen} onClick={togglePreview}>
-            <span>{previewOpen ? "▾" : "▸"}</span> Vista previa
+            <span>{previewOpen ? "▾" : "▸"}</span> {t("Vista previa")}
           </button>
-          <div className="preview-tools" role="group" aria-label="Vista del preview">
-            <button className={previewMode === "fit" ? "on" : ""} title="Ajustar" aria-label="Ajustar" onClick={() => setPreviewMode("fit")}>
+          <div className="preview-tools" role="group" aria-label={t("Vista del preview")}>
+            <button className={previewMode === "fit" ? "on" : ""} title={t("Ajustar")} aria-label={t("Ajustar")} onClick={() => setPreviewMode("fit")}>
               <FitGlyph />
             </button>
-            <button className={previewMode === "ratio" ? "on" : ""} title="Mantener relación" aria-label="Mantener relación" onClick={() => setPreviewMode("ratio")}>
+            <button className={previewMode === "ratio" ? "on" : ""} title={t("Mantener relación")} aria-label={t("Mantener relación")} onClick={() => setPreviewMode("ratio")}>
               <RatioGlyph />
             </button>
-            <button className={previewMode === "native" ? "on" : ""} title="Tamaño normal" aria-label="Tamaño normal" onClick={() => setPreviewMode("native")}>
+            <button className={previewMode === "native" ? "on" : ""} title={t("Tamaño normal")} aria-label={t("Tamaño normal")} onClick={() => setPreviewMode("native")}>
               <NativeGlyph />
             </button>
           </div>
           <div
             className={`preview-frame ${previewMode}`}
-            title={focused ? "Doble clic para ver" : undefined}
+            title={focused ? t("Doble clic para ver") : undefined}
             onDoubleClick={() => {
               if (!focused) return;
               if (!isMedia(focused)) {
@@ -1565,7 +1730,7 @@ export default function App() {
                 <FileGlyph name={focused.name} size={56} />
               </span>
             ) : (
-              <span>{focused?.kind === "dir" ? "Carpeta" : "Sin selección"}</span>
+              <span>{focused?.kind === "dir" ? t("Carpeta") : t("Sin selección")}</span>
             )
             )}
           </div>
@@ -1576,19 +1741,19 @@ export default function App() {
         </div>
       </aside>
       ) : (
-        <button className="rail" title="Mostrar carpetas" aria-label="Mostrar carpetas" onClick={() => setFoldersOpen(true)}>
+        <button className="rail" title={t("Mostrar carpetas")} aria-label={t("Mostrar carpetas")} onClick={() => setFoldersOpen(true)}>
           <span className="rail-ico">
             <PanelGlyph />
           </span>
         </button>
       )}
-      {foldersOpen && <div className="split-x" title="Arrastrá para cambiar el ancho" onPointerDown={dragSide} />}
+      {foldersOpen && <div className="split-x" title={t("Arrastra para cambiar el ancho")} onPointerDown={dragSide} />}
       <main className="main" ref={gridRef}>
         {!root && (
           <div className="empty">
             <div>
-              <p>Elegí una carpeta. Las fotos se quedan en esta PC.</p>
-              <button className="icon-btn gold" title="Abrir carpeta" aria-label="Abrir carpeta" onClick={() => void chooseFolder()}>
+              <p>{t("Elige una carpeta. Las fotos se quedan en esta PC.")}</p>
+              <button className="icon-btn gold" title={t("Abrir carpeta")} aria-label={t("Abrir carpeta")} onClick={() => void chooseFolder()}>
                 <FolderGlyph />
               </button>
             </div>
@@ -1599,57 +1764,62 @@ export default function App() {
             <div className="main-head">
               <Breadcrumb path={current} onGo={(path) => void openInTree(path)} />
               <div className="head-tools">
-                <div className="seg" role="group" aria-label="Tamaño de iconos">
-                  <button className={iconSize === "list" ? "on" : ""} title="Iconos en lista" aria-label="Iconos en lista" onClick={() => setIconSize("list")}><LinesGlyph /></button>
-                  <button className={iconSize === "medium" ? "on" : ""} title="Iconos medianos" aria-label="Iconos medianos" onClick={() => setIconSize("medium")}><GridGlyph /></button>
-                  <button className={iconSize === "large" ? "on" : ""} title="Iconos grandes" aria-label="Iconos grandes" onClick={() => setIconSize("large")}><LargeGlyph /></button>
+                <div className="seg" role="group" aria-label={t("Carpeta")}>
+                  <button title={t("Refrescar · F5")} aria-label={t("Refrescar")} disabled={!current || refreshing} onClick={() => void refreshList()}><RefreshGlyph spin={refreshing} /></button>
+                  <button title={t("Nueva carpeta · Ctrl+Mayús+N")} aria-label={t("Nueva carpeta")} disabled={busy || !current || current === COMPUTER} onClick={() => void newFolder()}><NewFolderGlyph /></button>
                 </div>
-                <div className="seg" role="group" aria-label="Carpetas">
-                  <button title="Refrescar la lista (F5)" aria-label="Refrescar" disabled={!current || refreshing} onClick={() => void refreshList()}><RefreshGlyph spin={refreshing} /></button>
-                  <button title="Nueva carpeta (Ctrl+Mayús+N)" aria-label="Nueva carpeta" disabled={busy || !current || current === COMPUTER} onClick={() => void newFolder()}><NewFolderGlyph /></button>
-                </div>
-                <div className="seg" role="group" aria-label="Portapapeles">
-                  <button title="Copiar (Ctrl+C)" aria-label="Copiar" onClick={() => copySelection(false)}><CopyGlyph /></button>
-                  <button title="Cortar (Ctrl+X)" aria-label="Cortar" onClick={() => copySelection(true)}><CutGlyph /></button>
-                  <button title="Pegar (Ctrl+V)" aria-label="Pegar" disabled={!clip} onClick={() => void doPaste()}><PasteGlyph /></button>
-                  <button title="Mover a otra carpeta… (o arrastra lo marcado hasta una carpeta)" aria-label="Mover a" disabled={busy || !current || current === COMPUTER || targets().length === 0} onClick={() => void pickMoveDest()}><MoveGlyph /></button>
-                </div>
-                <div className="seg" role="group" aria-label="Editar">
-                  <button className="primary" title={focused?.kind === "video" ? "Editar el video (E)" : "Editar la foto (E)"} aria-label="Editar" disabled={focused?.kind !== "image" && focused?.kind !== "video"} onClick={openEditor}><EditGlyph /></button>
-                </div>
-                <div className="seg" role="group" aria-label="Eliminar">
-                  <button className="del" title="Enviar a la papelera (Supr)" aria-label="Eliminar" disabled={busy || !current || current === COMPUTER || targets().length === 0} onClick={() => void remove(false, targets())}><TrashGlyph /></button>
-                </div>
-                <div className="seg" role="group" aria-label="Selección">
-                  <div className="menu-anchor">
-                    <button className={typeMenu ? "on" : ""} title="Seleccionar por tipo" aria-label="Seleccionar por tipo" onClick={() => setTypeMenu((value) => !value)}><SelectTypeGlyph /></button>
-                    {typeMenu && (
-                      <div className="menu" role="menu">
-                        <button onClick={() => { selectAll(); setTypeMenu(false); }}>Todos</button>
-                        {typeNames.map((ext) => (
-                          <button key={ext} onClick={() => selectType(ext)}>{ext.toUpperCase()}</button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {studioHere && (
-                  <div className="seg" role="group" aria-label="Studio">
-                    <button className="friend-btn" title="Abrir en el Studio (IA: prompts, motores, quitar fondo, ampliar…)" aria-label="Abrir en el Studio" onClick={() => void openInStudio()}>
+                {/* La key cambia al volver del visor, editor, comparador o Seleccionar: así la luz neón se repite al cambiar de interfaz. */}
+                <div key={viewer || editing || compareFiles || cullItems ? "tapada" : "lista"} className="seg main-acts neon-frame" role="group" aria-label={t("Acciones")}>
+                  <button className="accent" title={focused?.kind === "video" ? t("Ver el video · Enter") : t("Ver la foto · Enter")} disabled={focused?.kind !== "image" && focused?.kind !== "video"} onClick={() => focused && openEntry(focused)}><ViewGlyph /><span>{t("Ver")}</span></button>
+                  <button className="primary" title={focused?.kind === "video" ? t("Editar el video: recortar, efectos y marca de agua · E") : t("Editar la foto: ajustes, recorte y marca de agua · E")} disabled={focused?.kind !== "image" && focused?.kind !== "video"} onClick={openEditor}><EditGlyph /><span>{t("Editar")}</span></button>
+                  {studioHere && (
+                    <button className="friend-btn" title={t("Abrir en el Studio (IA)")} aria-label={t("Abrir en el Studio")} onClick={() => void openInStudio()}>
                       <StudioGlyph />
                     </button>
-                  </div>
-                )}
-                <div className="seg" role="group" aria-label="Orden">
-                  <button className={sortKey === "name" ? "on" : ""} title={sortKey === "name" && sortDir === "desc" ? "Nombre, descendente" : "Nombre, ascendente"} aria-label="Ordenar por nombre" onClick={() => toggleSort("name")}><NameGlyph /></button>
-                  <button className={sortKey === "type" ? "on" : ""} title={sortKey === "type" && sortDir === "desc" ? "Tipo, descendente" : "Tipo, ascendente"} aria-label="Ordenar por tipo" onClick={() => toggleSort("type")}><TypeGlyph /></button>
-                  <button className={sortKey === "size" ? "on" : ""} title={sortKey === "size" && sortDir === "desc" ? "Peso, descendente" : "Peso, ascendente"} aria-label="Ordenar por peso" onClick={() => toggleSort("size")}><SizeGlyph /></button>
-                  <button title={sortDir === "asc" ? "Ascendente" : "Descendente"} aria-label={sortDir === "asc" ? "Ascendente" : "Descendente"} onClick={() => setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))}>
-                    {sortDir === "asc" ? <UpGlyph /> : <DownGlyph />}
-                  </button>
+                  )}
                 </div>
-                <div className="seg" role="group" aria-label="Configuración">
-                  <button className={settingsOpen ? "on" : ""} title="Configuración" aria-label="Configuración" onClick={() => setSettingsOpen(true)}>
+                <div className="seg" role="group" aria-label={t("Vista y más")}>
+                  <HeadMenu title={t("Vista y orden")} icon={iconSize === "list" ? <LinesGlyph /> : iconSize === "medium" ? <GridGlyph /> : <LargeGlyph />}>
+                    {(close) => (
+                      <>
+                        <p className="menu-title">{t("Vista")}</p>
+                        <MenuItem icon={<LinesGlyph />} label={t("Lista")} on={iconSize === "list"} onClick={() => { setIconSize("list"); close(); }} />
+                        <MenuItem icon={<GridGlyph />} label={t("Iconos medianos")} on={iconSize === "medium"} onClick={() => { setIconSize("medium"); close(); }} />
+                        <MenuItem icon={<LargeGlyph />} label={t("Iconos grandes")} on={iconSize === "large"} onClick={() => { setIconSize("large"); close(); }} />
+                        <div className="menu-sep" />
+                        <p className="menu-title">{t("Ordenar por")}</p>
+                        <MenuItem icon={sortKey === "name" ? <CheckGlyph /> : <NameGlyph />} label={t("Nombre")} on={sortKey === "name"} onClick={() => toggleSort("name")} />
+                        <MenuItem icon={sortKey === "type" ? <CheckGlyph /> : <TypeGlyph />} label={t("Tipo")} on={sortKey === "type"} onClick={() => toggleSort("type")} />
+                        <MenuItem icon={sortKey === "size" ? <CheckGlyph /> : <SizeGlyph />} label={t("Peso")} on={sortKey === "size"} onClick={() => toggleSort("size")} />
+                        <MenuItem icon={sortDir === "asc" ? <UpGlyph /> : <DownGlyph />} label={sortDir === "asc" ? t("Ascendente") : t("Descendente")} onClick={() => setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))} />
+                      </>
+                    )}
+                  </HeadMenu>
+                  <HeadMenu title={t("Más acciones")} icon={<MoreGlyph />}>
+                    {(close) => (
+                      <>
+                        <MenuItem icon={<CopyGlyph />} label={t("Copiar")} kbd="Ctrl+C" disabled={targets().length === 0} onClick={() => { copySelection(false); close(); }} />
+                        <MenuItem icon={<CutGlyph />} label={t("Cortar")} kbd="Ctrl+X" disabled={targets().length === 0} onClick={() => { copySelection(true); close(); }} />
+                        <MenuItem icon={<PasteGlyph />} label={t("Pegar")} kbd="Ctrl+V" disabled={!clip} onClick={() => { close(); void doPaste(); }} />
+                        <MenuItem icon={<MoveGlyph />} label={t("Mover a…")} disabled={busy || !current || current === COMPUTER || targets().length === 0} onClick={() => { close(); void pickMoveDest(); }} />
+                        <MenuItem icon={<TrashGlyph />} label={t("A la papelera")} kbd={t("Supr")} danger disabled={busy || !current || current === COMPUTER || targets().length === 0} onClick={() => { close(); void remove(false, targets()); }} />
+                        <div className="menu-sep" />
+                        <MenuItem icon={<CullGlyph />} label={t("Seleccionar las mejores")} kbd="S" disabled={photos.length === 0 || !current || current === COMPUTER} onClick={() => { close(); openCull(); }} />
+                        <MenuItem icon={<CompareGlyph />} label={t("Comparar")} kbd="C" disabled={selectedImages < 2} onClick={() => { close(); openCompare(); }} />
+                        <MenuItem icon={<SelectTypeGlyph />} label={t("Seleccionar todo")} kbd="Ctrl+A" onClick={() => { selectAll(); close(); }} />
+                        {typeNames.length > 1 && (
+                          <div className="menu-chips" aria-label={t("Seleccionar por tipo")}>
+                            {typeNames.map((ext) => (
+                              <button key={ext} title={t("Seleccionar los {ext}", { ext: ext.toUpperCase() })} onClick={() => { selectType(ext); close(); }}>{ext.toUpperCase()}</button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="menu-sep" />
+                        <MenuItem icon={<KeysGlyph />} label={t("Atajos de teclado")} kbd="?" onClick={() => { close(); setKeysOpen(true); }} />
+                      </>
+                    )}
+                  </HeadMenu>
+                  <button className={settingsOpen ? "on" : ""} title={t("Configuración")} aria-label={t("Configuración")} onClick={() => setSettingsOpen(true)}>
                     <SettingsGlyph />
                   </button>
                 </div>
@@ -1658,7 +1828,20 @@ export default function App() {
             {shown.length === 0 ? (
               <div className="grid-scroll">
                 <div className="empty">
-                  <p>{filtering ? "Ninguna foto coincide con el filtro." : "Esta carpeta está vacía."}</p>
+                  {filtering ? (
+                    <div>
+                      <p>{t("Ninguna foto coincide con el filtro.")}</p>
+                      <button className="empty-act" onClick={() => { setFilterRating(0); setFilterLabel(""); }}>{t("Quitar el filtro")}</button>
+                    </div>
+                  ) : (
+                    <div>
+                      <p>{t("Esta carpeta está vacía.")}</p>
+                      <div className="empty-acts">
+                        <button className="empty-act ghost" onClick={() => void goUp()}><UpGlyph /> {t("Subir")}</button>
+                        {current !== COMPUTER && <button className="empty-act ghost" onClick={() => void newFolder()}><NewFolderGlyph /> {t("Nueva carpeta")}</button>}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -1725,99 +1908,127 @@ export default function App() {
             <div className="hint">
               <span>
                 {busy
-                  ? "Trabajando…"
+                  ? t("Trabajando…")
                   : selected.length > 1
-                    ? `${selected.length} seleccionados`
-                    : `${shown.filter((entry) => entry.kind === "dir").length} carpetas · ${shown.filter((entry) => entry.kind !== "dir").length} archivos`}
+                    ? t("{n} seleccionados", { n: selected.length })
+                    : t("{dirs} carpetas · {files} archivos", { dirs: shown.filter((entry) => entry.kind === "dir").length, files: shown.filter((entry) => entry.kind !== "dir").length })}
               </span>
-              <span>Ctrl+A marca todo · Supr borra lo marcado · Ctrl+clic suma · Mayús+clic un rango</span>
+              <span>{t("Ctrl+A marca todo · Supr borra lo marcado · Ctrl+clic suma · Mayús+clic un rango")}</span>
             </div>
           </>
         )}
       </main>
       {root && (
-        <aside className={`tools ${toolsOpen ? "open" : ""}`} aria-label="Herramientas">
-          <button className="icon-btn tools-toggle" title={toolsOpen ? "Ocultar herramientas" : "Mostrar herramientas"} aria-label={toolsOpen ? "Ocultar herramientas" : "Mostrar herramientas"} onClick={toggleTools}>
+        <aside className={`tools ${toolsOpen ? "open" : ""}`} aria-label={t("Herramientas")}>
+          <button className="icon-btn tools-toggle" title={toolsOpen ? t("Ocultar herramientas") : t("Mostrar herramientas")} aria-label={toolsOpen ? t("Ocultar herramientas") : t("Mostrar herramientas")} onClick={toggleTools}>
             <ToolsGlyph open={toolsOpen} />
           </button>
           <section className="tool">
-            <button className={`tool-head ${filtering ? "on" : ""}`} title="Filtrar por estrellas o etiqueta" onClick={() => !toolsOpen && toggleTools()}>
+            <button className={`tool-head ${filtering ? "on" : ""}`} title={t("Filtrar por estrellas o etiqueta")} onClick={() => !toolsOpen && toggleTools()}>
               <FilterGlyph />
-              {toolsOpen && <span>Filtrar</span>}
+              {toolsOpen && <span>{t("Filtrar")}</span>}
             </button>
             {toolsOpen && (
               <div className="tool-body">
-                <p className="menu-title">Valoración mínima</p>
+                <p className="menu-title">{t("Valoración mínima")}</p>
                 <div className="tool-list">
                   {[0, 1, 2, 3, 4, 5].map((n) => (
                     <button key={n} className={filterRating === n ? "on" : ""} onClick={() => setFilterRating(n)}>
-                      {n === 0 ? "Todas" : `${"★".repeat(n)} o más`}
+                      {n === 0 ? t("Todas") : t("{stars} o más", { stars: "★".repeat(n) })}
                     </button>
                   ))}
                 </div>
-                <p className="menu-title">Etiqueta</p>
+                <p className="menu-title">{t("Etiqueta")}</p>
                 <div className="menu-labels">
-                  <button className={filterLabel === "" ? "on" : ""} onClick={() => setFilterLabel("")}>Todas</button>
+                  <button className={filterLabel === "" ? "on" : ""} onClick={() => setFilterLabel("")}>{t("Todas")}</button>
                   {LABELS.map((item) => (
                     <button
                       key={item.id}
                       className={`dot ${filterLabel === item.id ? "on" : ""}`}
                       style={{ background: item.color }}
-                      title={item.name}
-                      aria-label={item.name}
+                      title={t(item.name)}
+                      aria-label={t(item.name)}
                       onClick={() => setFilterLabel(filterLabel === item.id ? "" : item.id)}
                     />
                   ))}
                 </div>
                 {filtering && (
-                  <button className="tool-action" onClick={() => { setFilterRating(0); setFilterLabel(""); }}>Quitar filtros</button>
+                  <button className="tool-action" onClick={() => { setFilterRating(0); setFilterLabel(""); }}>{t("Quitar filtros")}</button>
                 )}
               </div>
             )}
           </section>
           <section className="tool">
-            <button className="tool-head" title="Comparar dos fotos" onClick={() => (toolsOpen ? openCompare() : toggleTools())}>
-              <CompareGlyph />
-              {toolsOpen && <span>Comparar</span>}
+            <button className="tool-head" title={t("Seleccionar las mejores · S")} disabled={photos.length === 0} onClick={() => (toolsOpen ? openCull() : toggleTools())}>
+              <CullGlyph />
+              {toolsOpen && <span>{t("Seleccionar")}</span>}
             </button>
             {toolsOpen && (
               <div className="tool-body">
-                <p className="tool-hint">Elige dos fotos de la carpeta y míralas lado a lado.</p>
-                <button className="tool-action" onClick={openCompare}>Comparar dos fotos</button>
+                {(() => {
+                  const c = tally(photos, Object.fromEntries(photos.map((e) => [e.path, meta[e.path]?.label ?? ""])));
+                  const decided = photos.length - c.pending;
+                  return (
+                    <>
+                      <p className="tool-hint">
+                        {photos.length === 0
+                          ? t("No hay fotos ni videos en esta carpeta.")
+                          : decided === 0
+                            ? t("Pasa por las {n}: → me quedo, ← descarto, ↑ dudosa.", { n: photos.length })
+                            : t("{decided} de {n} decididas · {keep} me quedo · {drop} descarto", { decided, n: photos.length, keep: c.keep, drop: c.drop }) + (c.maybe ? t(" · {maybe} dudosas", { maybe: c.maybe }) : "") + "."}
+                      </p>
+                      <button className="tool-action" disabled={photos.length === 0} onClick={openCull}>
+                        {decided === 0 ? t("Empezar") : c.pending > 0 ? t("Seguir seleccionando") : t("Ver resumen y repasar")}
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             )}
           </section>
           <section className="tool">
-            <button className="tool-head" title="Buscar fotos duplicadas o parecidas en esta carpeta" disabled={dupBusy} onClick={() => (toolsOpen ? void scanDuplicates() : toggleTools())}>
+            <button className="tool-head" title={t("Comparar fotos · C")} onClick={() => (toolsOpen ? openCompare() : toggleTools())}>
+              <CompareGlyph />
+              {toolsOpen && <span>{t("Comparar")}</span>}
+            </button>
+            {toolsOpen && (
+              <div className="tool-body">
+                <p className="tool-hint">{t("Selecciona de 2 a 4 fotos y míralas lado a lado, con el zoom sincronizado.")}</p>
+                <button className="tool-action" onClick={openCompare}>{t("Comparar la selección")}</button>
+              </div>
+            )}
+          </section>
+          <section className="tool">
+            <button className="tool-head" title={dupBusy ? t("Buscando… clic para cancelar") : t("Buscar fotos duplicadas o parecidas en esta carpeta")} onClick={() => (dupBusy ? void cancelSimilar() : toolsOpen ? void scanDuplicates() : toggleTools())}>
               {dupBusy ? <SpinnerGlyph /> : <CopyGlyph />}
-              {toolsOpen && <span>Duplicados</span>}
+              {toolsOpen && <span>{t("Duplicados")}</span>}
             </button>
             {toolsOpen && (
               <div className="tool-body">
                 <p className="tool-hint">
                   {dupBusy
-                    ? "Buscando fotos parecidas…"
+                    ? t("Buscando fotos parecidas…")
                     : dupCount === null
-                      ? "Busca copias y fotos casi iguales en esta carpeta."
+                      ? t("Busca copias y fotos casi iguales en esta carpeta.")
                       : dupCount === 0
-                        ? "No encontré duplicados en esta carpeta."
-                        : `${dupCount} grupo${dupCount === 1 ? "" : "s"} encontrado${dupCount === 1 ? "" : "s"}.`}
+                        ? t("No encontré duplicados en esta carpeta.")
+                        : tn(dupCount, "{n} grupo encontrado.", "{n} grupos encontrados.")}
                 </p>
-                <button className="tool-action" disabled={dupBusy || !current} onClick={() => void scanDuplicates()}>
-                  {dupBusy ? "Buscando…" : dupCount === null ? "Buscar duplicados" : "Buscar de nuevo"}
+                <button className={`tool-action${dupBusy ? " cancel" : ""}`} disabled={!current} onClick={() => void (dupBusy ? cancelSimilar() : scanDuplicates())}>
+                  {dupBusy ? t("Cancelar") : dupCount === null ? t("Buscar duplicados") : t("Buscar de nuevo")}
                 </button>
               </div>
             )}
           </section>
           <section className="tool">
-            <button className="tool-head" title="Poner una marca de agua a varias fotos o a toda la carpeta" disabled={!current || current === COMPUTER} onClick={() => (toolsOpen ? setBatchOpen(true) : toggleTools())}>
+            <button className="tool-head" title={t("Poner una marca de agua a varias fotos o a toda la carpeta")} disabled={!current || current === COMPUTER} onClick={() => (toolsOpen ? setBatchOpen(true) : toggleTools())}>
               <StampGlyph />
-              {toolsOpen && <span>Marca en lote</span>}
+              {toolsOpen && <span>{t("Marca en lote")}</span>}
             </button>
             {toolsOpen && (
               <div className="tool-body">
-                <p className="tool-hint">Aplica una marca de agua a las fotos seleccionadas o a toda la carpeta. Las copias salen en «con-marca».</p>
-                <button className="tool-action" disabled={!current || current === COMPUTER} onClick={() => setBatchOpen(true)}>Marcar en lote…</button>
+                <p className="tool-hint">{t("Aplica una marca de agua a las fotos seleccionadas o a toda la carpeta. Las copias salen en «con-marca».")}</p>
+                <button className="tool-action" disabled={!current || current === COMPUTER} onClick={() => setBatchOpen(true)}>{t("Marcar en lote…")}</button>
               </div>
             )}
           </section>
@@ -1844,6 +2055,8 @@ export default function App() {
             setViewer(false);
           }}
           onToggleFilmstrip={() => void setFilmstrip(!config.filmstrip)}
+          onCull={openCull}
+          covered={editing}
           onEdit={openEditor}
           onDelete={() => void remove(false, [focused.path])}
           busy={busy}
@@ -1862,24 +2075,24 @@ export default function App() {
           requestThumb={requestThumb}
         />
       )}
-      {pair && (
-        <div className="compare" role="dialog" aria-modal="true">
-          <div className="compare-bar">
-            <strong>Comparar</strong>
-            <button className="icon-btn" title="Cerrar (Esc)" aria-label="Cerrar" onClick={() => setPair(null)}>
-              <CloseGlyph />
-            </button>
-          </div>
-          <div className="compare-panes">
-            {pair.map((entry) => (
-              <figure key={entry.path}>
-                <img src={mediaUrl(entry.path, entry.modifiedMs)} alt={entry.name} />
-                <figcaption>{entry.name}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
+      {cullItems && current && (
+        <Cull
+          items={cullItems}
+          labels={Object.fromEntries(Object.entries(meta).map(([path, m]) => [path, m.label]))}
+          folder={current}
+          dupMaxDist={config.dupMaxDist}
+          onLabel={setLabelOf}
+          onTrash={trashCulled}
+          onShowKept={() => {
+            setFilterLabel("verde");
+            setCullItems(null);
+          }}
+          onMoveKept={moveKept}
+          onClose={() => setCullItems(null)}
+        />
       )}
+      {compareFiles && <Compare files={compareFiles} onClose={() => setCompareFiles(null)} onTrash={trashFromCompare} />}
+      {keysOpen && <KeysPanel onClose={() => setKeysOpen(false)} />}
       {batchOpen && current && (
         <BatchMark
           current={current}
@@ -1897,85 +2110,154 @@ export default function App() {
       )}
       {settingsOpen && (
         <div className="scrim" onPointerDown={(event) => event.target === event.currentTarget && setSettingsOpen(false)}>
-          <div className="dialog settings" role="dialog" aria-modal="true" aria-label="Configuración">
-            <div className="about">
-              <AppIcon size={72} />
-              <div>
-                <h2>PhotoVisor{appVersion ? <span className="about-ver"> v{appVersion}</span> : null}</h2>
-                <p className="about-note">
-                  Tus fotos se quedan en este equipo. Los ajustes y el catálogo se guardan solo aquí. Íconos: Lucide (ISC). Emojis: Fluent Emoji Flat de Microsoft (MIT).
-                </p>
-                <button type="button" className="about-link" title="Abrir github.com/brunojimenez/photovisor en el navegador" onClick={() => void openRepo().catch((error) => setToast(String(error)))}>
-                  github.com/brunojimenez/photovisor
+          <div className="dialog settings" role="dialog" aria-modal="true" aria-label={t("Configuración")}>
+            <nav className="set-tabs" role="tablist" aria-label={t("Secciones")}>
+              {SETTINGS_TABS.map(([id, label, Icon]) => (
+                <button key={id} role="tab" aria-selected={settingsTab === id} className={settingsTab === id ? "on" : ""} onClick={() => setSettingsTab(id)}>
+                  <Icon size={16} strokeWidth={1.8} /> {t(label)}
                 </button>
+              ))}
+            </nav>
+            <div className="set-main">
+              <div className="set-body" role="tabpanel">
+                {settingsTab === "about" && (
+                  <div className="about">
+                    <AppIcon size={96} />
+                    <h2>PhotoVisor</h2>
+                    {appVersion && <span className="about-ver">{t("Versión {v}", { v: appVersion })}</span>}
+                    <p className="about-tag">{t("Visor y editor de fotos y videos para Windows.")}</p>
+                    <p className="about-by">
+                      {t("Hecho por")}{" "}
+                      <button type="button" className="link-btn" title="brunojimenez.cl" onClick={() => void openAuthor().catch((error) => setToast(String(error)))}>
+                        Bruno Jiménez Chávez
+                      </button>
+                    </p>
+                    <div className="about-cards">
+                      <div>
+                        <strong>{t("Privado")}</strong>
+                        <span>{t("Tus fotos se quedan en este equipo. Los ajustes y el catálogo se guardan solo aquí.")}</span>
+                      </div>
+                      <div>
+                        <strong>{t("Créditos")}</strong>
+                        <span>{t("Hecho con Tauri y React. Íconos: Lucide (ISC). Emojis: Fluent Emoji Flat de Microsoft (MIT). Video con FFmpeg, que se instala aparte.")}</span>
+                      </div>
+                    </div>
+                    <div className="about-acts">
+                      <button type="button" className="text-btn" title={t("Abrir github.com/brunojimenez/photovisor en el navegador")} onClick={() => void openRepo().catch((error) => setToast(String(error)))}>
+                        {t("Ver en GitHub")}
+                      </button>
+                      <button type="button" className="text-btn" onClick={() => { setSettingsOpen(false); setKeysOpen(true); }}>
+                        {t("Atajos de teclado")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {settingsTab === "look" && (
+                  <section className="set-sec">
+                    <label className="set-row">
+                      <span>{t("Idioma")}</span>
+                      <select value={config.language ?? "auto"} onChange={(event) => { const language = event.target.value as Config["language"]; setLang(language); updateConfig({ language }); }}>
+                        <option value="auto">{t("El de Windows")}</option>
+                        <option value="es">Español</option>
+                        <option value="en">English</option>
+                        <option value="pt">Português</option>
+                      </select>
+                    </label>
+                    <label className="set-row">
+                      <span>{t("Tamaño de los íconos")}</span>
+                      <select value={iconSize} onChange={(event) => setIconSize(event.target.value as IconSize)}>
+                        <option value="list">{t("Lista")}</option>
+                        <option value="medium">{t("Medianos")}</option>
+                        <option value="large">{t("Grandes")}</option>
+                      </select>
+                    </label>
+                    <label className="set-row">
+                      <span>{t("Miniaturas dentro de las carpetas")}</span>
+                      <input type="checkbox" checked={config.folderPreviews} onChange={(event) => void setFolderPreviews(event.target.checked)} />
+                    </label>
+                    <p className="set-hint">{t("Muestra hasta 4 fotos o videos en el ícono de cada carpeta. Apagado, la lista carga más liviana.")}</p>
+                    <label className="set-row">
+                      <span>{t("Panel de carpetas")}</span>
+                      <input type="checkbox" checked={foldersOpen} onChange={(event) => setFoldersOpen(event.target.checked)} />
+                    </label>
+                    <label className="set-row">
+                      <span>{t("Panel de herramientas")}</span>
+                      <input type="checkbox" checked={toolsOpen} onChange={(event) => event.target.checked !== toolsOpen && toggleTools()} />
+                    </label>
+                  </section>
+                )}
+                {settingsTab === "photos" && (
+                  <>
+                  <section className="set-sec">
+                    <h3>{t("Calidad al guardar ediciones")}</h3>
+                    {(
+                      [
+                        ["JPG", "jpegQuality", 50, 100],
+                        ["WebP", "webpQuality", 30, 100],
+                        ["AVIF", "avifQuality", 30, 100],
+                      ] as const
+                    ).map(([label, key, min, max]) => (
+                      <label className="set-row" key={key}>
+                        <span>{label}</span>
+                        <span className="set-range">
+                          <input type="range" min={min} max={max} value={config[key]} onChange={(event) => updateConfig({ [key]: Number(event.target.value) })} />
+                          <output>{config[key]}</output>
+                        </span>
+                      </label>
+                    ))}
+                    <p className="set-hint">{t("Más alto = más fiel y más pesado. Cada formato se usa cuando la foto original es de ese mismo formato.")}</p>
+                  </section>
+                  <section className="set-sec">
+                    <h3>{t("Duplicados")}</h3>
+                    <label className="set-row">
+                      <span>{t("Qué tan parecidas deben ser")}</span>
+                      <select value={config.dupMaxDist} onChange={(event) => updateConfig({ dupMaxDist: Number(event.target.value) })}>
+                        <option value={2}>{t("Casi idénticas")}</option>
+                        <option value={4}>{t("Normal")}</option>
+                        <option value={8}>{t("Amplio")}</option>
+                        <option value={12}>{t("Muy amplio")}</option>
+                      </select>
+                    </label>
+                    <p className="set-hint">{t("Con «Amplio» aparecen más grupos, pero también fotos solo parecidas. Los nombres con (N) o «copia» se agrupan con un margen extra.")}</p>
+                  </section>
+                  </>
+                )}
+                {settingsTab === "storage" && (
+                  <section className="set-sec">
+                    <h3>{t("Caché de miniaturas")}</h3>
+                    <div className="set-row">
+                      <span>{t("Caché: {size}", { size: cacheBytes == null ? t("midiendo…") : formatBig(cacheBytes) })}</span>
+                      <button className="text-btn" disabled={cacheBusy || !cacheBytes} onClick={() => void emptyCache()}>
+                        {cacheBusy ? t("Vaciando…") : t("Vaciar caché")}
+                      </button>
+                    </div>
+                    <label className="set-row">
+                      <span>{t("Tamaño máximo")}</span>
+                      <select value={config.cacheMaxMb} onChange={(event) => updateConfig({ cacheMaxMb: Number(event.target.value) })}>
+                        {[256, 512, 1024, 2048, 5120, 10240].map((mb) => (
+                          <option key={mb} value={mb}>{mb < 1024 ? `${mb} MB` : `${mb / 1024} GB`}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="set-hint">{t("Al abrir PhotoVisor se borra lo usado hace más tiempo hasta quedar bajo el tope. Las copias de vista previa de video se borran tras 14 días sin uso. No toca la caché de Windows ni tus estrellas y etiquetas.")}</p>
+                  </section>
+                )}
+                {settingsTab === "confirm" && (
+                  <section className="set-sec">
+                    <label className="set-row">
+                      <span>{t("Preguntar antes de borrar sin papelera")}</span>
+                      <input type="checkbox" checked={!config.shiftDeleteWithoutAsking} onChange={(event) => updateConfig({ shiftDeleteWithoutAsking: !event.target.checked })} />
+                    </label>
+                    <label className="set-row">
+                      <span>{t("Preguntar al cerrar el editor con cambios")}</span>
+                      <input type="checkbox" checked={!config.discardEditWithoutAsking} onChange={(event) => updateConfig({ discardEditWithoutAsking: !event.target.checked })} />
+                    </label>
+                  </section>
+                )}
               </div>
-            </div>
-            <div className="set-body">
-              <section className="set-sec">
-                <h3>Apariencia</h3>
-                <label className="set-row">
-                  <span>Tamaño de los íconos</span>
-                  <select value={iconSize} onChange={(event) => setIconSize(event.target.value as IconSize)}>
-                    <option value="list">Lista</option>
-                    <option value="medium">Medianos</option>
-                    <option value="large">Grandes</option>
-                  </select>
-                </label>
-                <label className="set-row">
-                  <span>Panel de carpetas</span>
-                  <input type="checkbox" checked={foldersOpen} onChange={(event) => setFoldersOpen(event.target.checked)} />
-                </label>
-                <label className="set-row">
-                  <span>Panel de herramientas</span>
-                  <input type="checkbox" checked={toolsOpen} onChange={(event) => event.target.checked !== toolsOpen && toggleTools()} />
-                </label>
-              </section>
-              <section className="set-sec">
-                <h3>Duplicados</h3>
-                <label className="set-row">
-                  <span>Qué tan parecidas deben ser</span>
-                  <select value={config.dupMaxDist} onChange={(event) => updateConfig({ dupMaxDist: Number(event.target.value) })}>
-                    <option value={2}>Casi idénticas</option>
-                    <option value={4}>Normal</option>
-                    <option value={8}>Amplio</option>
-                    <option value={12}>Muy amplio</option>
-                  </select>
-                </label>
-                <p className="set-hint">Con «Amplio» aparecen más grupos, pero también fotos solo parecidas. Los nombres con (N) o «copia» se agrupan con un margen extra.</p>
-              </section>
-              <section className="set-sec">
-                <h3>Calidad al guardar ediciones</h3>
-                {(
-                  [
-                    ["JPG", "jpegQuality", 50, 100],
-                    ["WebP", "webpQuality", 30, 100],
-                    ["AVIF", "avifQuality", 30, 100],
-                  ] as const
-                ).map(([label, key, min, max]) => (
-                  <label className="set-row" key={key}>
-                    <span>{label}</span>
-                    <span className="set-range">
-                      <input type="range" min={min} max={max} value={config[key]} onChange={(event) => updateConfig({ [key]: Number(event.target.value) })} />
-                      <output>{config[key]}</output>
-                    </span>
-                  </label>
-                ))}
-                <p className="set-hint">Más alto = más fiel y más pesado. Cada formato se usa cuando la foto original es de ese mismo formato.</p>
-              </section>
-              <section className="set-sec">
-                <h3>Confirmaciones</h3>
-                <label className="set-row">
-                  <span>Preguntar antes de borrar sin papelera</span>
-                  <input type="checkbox" checked={!config.shiftDeleteWithoutAsking} onChange={(event) => updateConfig({ shiftDeleteWithoutAsking: !event.target.checked })} />
-                </label>
-                <label className="set-row">
-                  <span>Preguntar al cerrar el editor con cambios</span>
-                  <input type="checkbox" checked={!config.discardEditWithoutAsking} onChange={(event) => updateConfig({ discardEditWithoutAsking: !event.target.checked })} />
-                </label>
-              </section>
-            </div>
-            <div className="dialog-actions">
-              <button className="text-btn" onClick={() => setSettingsOpen(false)}>Listo</button>
+              <div className="dialog-actions">
+                <button className="text-btn" onClick={() => setSettingsOpen(false)}>{t("Listo")}</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1983,17 +2265,15 @@ export default function App() {
       {dupes && dupes[dupIdx] && (
         <div className="scrim">
           <div className="dialog dupes" role="dialog" aria-modal="true">
-            <h2>Fotos duplicadas o parecidas</h2>
-            <p>
-              Grupo {dupIdx + 1} de {dupes.length}. Las marcadas van a la papelera; puedes cambiar las marcas.
-            </p>
+            <h2>{t("Fotos duplicadas o parecidas")}</h2>
+            <p>{t("Grupo {i} de {n}. Las marcadas van a la papelera; puedes cambiar las marcas.", { i: dupIdx + 1, n: dupes.length })}</p>
             <div className="dupes-list">
               <div className="dupes-group">
                 {dupes[dupIdx].map((path) => (
                   <label className="dupes-item" key={path} title={path}>
                     <DupThumb path={path} />
                     <span className="dupes-name">{path.split(/[\\/]/).pop()}</span>
-                    {isCopyName(path) && <span className="dupes-tag" title="El nombre termina en (N) o «copia»: chocó con otro archivo">posible copia</span>}
+                    {isCopyName(path) && <span className="dupes-tag" title={t("El nombre termina en (N) o «copia»: chocó con otro archivo")}>{t("posible copia")}</span>}
                     <input
                       type="checkbox"
                       checked={!!dupPick[path]}
@@ -2004,16 +2284,16 @@ export default function App() {
               </div>
             </div>
             <div className="dialog-actions">
-              <button className="text-btn" onClick={() => setDupes(null)}>Descartar todos</button>
+              <button className="text-btn" onClick={() => setDupes(null)}>{t("Descartar todos")}</button>
               <button className="text-btn" onClick={() => nextDupGroup()}>
-                {dupIdx + 1 < dupes.length ? "Saltar" : "Terminar"}
+                {dupIdx + 1 < dupes.length ? t("Saltar") : t("Terminar")}
               </button>
               <button
                 className="danger"
                 disabled={busy || !dupes[dupIdx].some((path) => dupPick[path])}
                 onClick={() => void trashDupGroup()}
               >
-                A la papelera ({dupes[dupIdx].filter((path) => dupPick[path]).length}) y siguiente
+                {t("A la papelera ({n}) y siguiente", { n: dupes[dupIdx].filter((path) => dupPick[path]).length })}
               </button>
             </div>
           </div>
@@ -2027,25 +2307,26 @@ export default function App() {
           onContextMenu={(event) => event.preventDefault()}
         >
           {menu.entry && (
-            <button onClick={() => { const entry = menu.entry!; setMenu(null); openEntry(entry); }}><OpenGlyph /> Abrir</button>
+            <button onClick={() => { const entry = menu.entry!; setMenu(null); openEntry(entry); }}><OpenGlyph /> {t("Abrir")}</button>
           )}
-          {menu.entry && <button onClick={() => { setMenu(null); void revealSelected(); }}><RevealGlyph /> Mostrar en el Explorador</button>}
-          {!menu.entry && <button onClick={() => { setMenu(null); void revealSelected(); }}><RevealGlyph /> Abrir esta carpeta en el Explorador</button>}
+          {menu.entry && <button onClick={() => { setMenu(null); void revealSelected(); }}><RevealGlyph /> {t("Mostrar en el Explorador")}</button>}
+          {!menu.entry && <button onClick={() => { setMenu(null); void revealSelected(); }}><RevealGlyph /> {t("Abrir esta carpeta en el Explorador")}</button>}
+          {menu.entry && selectedImages >= 2 && <button onClick={() => { setMenu(null); openCompare(); }}><CompareGlyph /> {t("Comparar {n} fotos", { n: Math.min(selectedImages, COMPARE_MAX) })} <kbd>C</kbd></button>}
           <hr />
-          {menu.entry && <button onClick={() => { setMenu(null); copySelection(false); }}><CopyGlyph /> Copiar <kbd>Ctrl+C</kbd></button>}
-          {menu.entry && <button onClick={() => { setMenu(null); copySelection(true); }}><CutGlyph /> Cortar <kbd>Ctrl+X</kbd></button>}
-          <button disabled={!clip} onClick={() => { setMenu(null); void doPaste(); }}><PasteGlyph /> Pegar aquí <kbd>Ctrl+V</kbd></button>
-          {menu.entry && <button onClick={() => { setMenu(null); void pickMoveDest(); }}><MoveGlyph /> Mover a…</button>}
+          {menu.entry && <button onClick={() => { setMenu(null); copySelection(false); }}><CopyGlyph /> {t("Copiar")} <kbd>Ctrl+C</kbd></button>}
+          {menu.entry && <button onClick={() => { setMenu(null); copySelection(true); }}><CutGlyph /> {t("Cortar")} <kbd>Ctrl+X</kbd></button>}
+          <button disabled={!clip} onClick={() => { setMenu(null); void doPaste(); }}><PasteGlyph /> {t("Pegar aquí")} <kbd>Ctrl+V</kbd></button>
+          {menu.entry && <button onClick={() => { setMenu(null); void pickMoveDest(); }}><MoveGlyph /> {t("Mover a…")}</button>}
           <hr />
-          <button onClick={() => { setMenu(null); void newFolder(); }}><NewFolderGlyph /> Nueva carpeta <kbd>Ctrl+Mayús+N</kbd></button>
+          <button onClick={() => { setMenu(null); void newFolder(); }}><NewFolderGlyph /> {t("Nueva carpeta")} <kbd>{t("Ctrl+Mayús+N")}</kbd></button>
           {menu.entry && targets().length === 1 && (
-            <button onClick={() => { const entry = menu.entry!; setMenu(null); startRename(entry); }}><RenameGlyph /> Cambiar nombre <kbd>F2</kbd></button>
+            <button onClick={() => { const entry = menu.entry!; setMenu(null); startRename(entry); }}><RenameGlyph /> {t("Cambiar nombre")} <kbd>F2</kbd></button>
           )}
-          <button onClick={() => { setMenu(null); void copyPathText(); }}><PathGlyph /> Copiar ruta</button>
+          <button onClick={() => { setMenu(null); void copyPathText(); }}><PathGlyph /> {t("Copiar ruta")}</button>
           {menu.entry && (
             <>
               <hr />
-              <button className="danger-item" onClick={() => { setMenu(null); void remove(false, targets()); }}><TrashGlyph /> Eliminar <kbd>Supr</kbd></button>
+              <button className="danger-item" onClick={() => { setMenu(null); void remove(false, targets()); }}><TrashGlyph /> {t("Eliminar")} <kbd>{t("Supr")}</kbd></button>
             </>
           )}
         </div>
@@ -2053,11 +2334,9 @@ export default function App() {
       {confirmPaths && (
         <div className="scrim">
           <div className="dialog" role="dialog" aria-modal="true">
-            <h2>Borrar sin papelera</h2>
+            <h2>{t("Borrar sin papelera")}</h2>
             <p>
-              {confirmPaths.length === 1
-                ? "Este archivo se borra de forma permanente."
-                : `Se borran ${confirmPaths.length} archivos de forma permanente.`}
+              {tn(confirmPaths.length, "Este archivo se borra de forma permanente.", "Se borran {n} archivos de forma permanente.")}
             </p>
             <label>
               <input
@@ -2065,10 +2344,10 @@ export default function App() {
                 checked={remember}
                 onChange={(event) => setRemember(event.target.checked)}
               />
-              No volver a preguntar
+              {t("No volver a preguntar")}
             </label>
             <div className="dialog-actions">
-              <button className="text-btn" onClick={() => setConfirmPaths(null)}>Cancelar</button>
+              <button className="text-btn" onClick={() => setConfirmPaths(null)}>{t("Cancelar")}</button>
               <button
                 className="danger"
                 onClick={() => {
@@ -2082,7 +2361,7 @@ export default function App() {
                   void remove(true, paths);
                 }}
               >
-                Borrar
+                {t("Borrar")}
               </button>
             </div>
           </div>
@@ -2091,14 +2370,14 @@ export default function App() {
       {confirmDiscard && (
         <div className="scrim">
           <div className="dialog" role="dialog" aria-modal="true">
-            <h2>Cerrar la edición</h2>
-            <p>Si cerrás ahora, se pierden los cambios de esta foto.</p>
+            <h2>{t("Cerrar la edición")}</h2>
+            <p>{t("Si cierras ahora, se pierden los cambios de esta foto.")}</p>
             <label>
               <input type="checkbox" checked={forgetDiscard} onChange={(event) => setForgetDiscard(event.target.checked)} />
-              No volver a preguntar
+              {t("No volver a preguntar")}
             </label>
             <div className="dialog-actions">
-              <button className="text-btn" onClick={() => setConfirmDiscard(false)}>Seguir</button>
+              <button className="text-btn" onClick={() => setConfirmDiscard(false)}>{t("Seguir")}</button>
               <button
                 className="danger"
                 onClick={() => {
@@ -2112,7 +2391,7 @@ export default function App() {
                   setEditorDirty(false);
                 }}
               >
-                Cerrar
+                {t("Cerrar")}
               </button>
             </div>
           </div>
@@ -2167,7 +2446,7 @@ export default function App() {
 
 function PreviewText(props: { entry: Entry; info: FileInfo | null; exif: ExifSummary | null; onStripGps: () => void }) {
   const dims =
-    props.info?.width && props.info.height ? `${props.info.width} × ${props.info.height}` : props.entry.kind === "video" ? "Video" : "";
+    props.info?.width && props.info.height ? `${props.info.width} × ${props.info.height}` : props.entry.kind === "video" ? t("Video") : "";
   const e = props.exif;
   const shot = e ? [e.focal, e.aperture, e.exposure, e.iso ? `ISO ${e.iso}` : null].filter(Boolean).join(" · ") : "";
   const hasGps = e?.lat != null && e.lon != null;
@@ -2187,9 +2466,9 @@ function PreviewText(props: { entry: Entry; info: FileInfo | null; exif: ExifSum
           {e.taken && <p className="meta">{e.taken}</p>}
           {hasGps && (
             <p className="meta">
-              Ubicación: {e.lat!.toFixed(5)}, {e.lon!.toFixed(5)}{" "}
-              <button className="text-btn" title="Borra las coordenadas GPS del archivo; la foto no cambia" onClick={props.onStripGps}>
-                Quitar
+              {t("Ubicación:")} {e.lat!.toFixed(5)}, {e.lon!.toFixed(5)}{" "}
+              <button className="text-btn" title={t("Borra las coordenadas GPS del archivo; la foto no cambia")} onClick={props.onStripGps}>
+                {t("Quitar")}
               </button>
             </p>
           )}
@@ -2201,10 +2480,10 @@ function PreviewText(props: { entry: Entry; info: FileInfo | null; exif: ExifSum
 
 function summary(report: BatchReport) {
   const parts: string[] = [];
-  if (report.done.length > 0) parts.push(`${report.done.length} listo${report.done.length === 1 ? "" : "s"}`);
-  if (report.skipped.length > 0) parts.push(`${report.skipped.length} omitido${report.skipped.length === 1 ? "" : "s"}`);
+  if (report.done.length > 0) parts.push(tn(report.done.length, "{n} listo", "{n} listos"));
+  if (report.skipped.length > 0) parts.push(tn(report.skipped.length, "{n} omitido", "{n} omitidos"));
   if (report.errors.length > 0) parts.push(report.errors[0]);
-  return parts.join(" · ") || "Sin cambios";
+  return parts.join(" · ") || t("Sin cambios");
 }
 
 function Grid(props: {
@@ -2407,9 +2686,13 @@ function Grid(props: {
                   }}
                 >
                   {entry.kind === "dir" ? (
-                    <div className={`thumb folder${folderCount(entry) === 0 ? " no-items" : ""}`} title={folderSummary(entry)}>
-                      <FolderGlyph />
-                    </div>
+                    props.iconSize !== "list" && entry.preview?.length ? (
+                      <FolderMosaic entry={entry} thumbSrc={props.thumbSrc} requestThumb={props.requestThumb} tick={props.thumbRev} />
+                    ) : (
+                      <div className={`thumb folder${folderCount(entry) === 0 ? " no-items" : ""}`} title={folderSummary(entry)}>
+                        <FolderGlyph />
+                      </div>
+                    )
                   ) : entry.kind === "file" ? (
                     <div className="thumb file" title={entry.name}>
                       <FileGlyph name={entry.name} size={props.iconSize === "list" ? 22 : 48} />
@@ -2422,7 +2705,7 @@ function Grid(props: {
                       className="name-edit"
                       value={props.draft}
                       autoFocus
-                      aria-label="Nuevo nombre"
+                      aria-label={t("Nuevo nombre")}
                       onClick={(event) => event.stopPropagation()}
                       onDoubleClick={(event) => event.stopPropagation()}
                       onChange={(event) => props.onDraft(event.target.value)}
@@ -2475,13 +2758,13 @@ function folderCount(entry: Entry) {
 
 /** «3 carpetas · 12 fotos · 2 otros» (lo que no es foto ni video no se ve en la vista, pero cuenta). */
 function folderSummary(entry: Entry) {
-  if (isDrive(entry)) return "Disco";
+  if (isDrive(entry)) return t("Disco");
   const parts: string[] = [];
-  if (entry.dirs) parts.push(`${entry.dirs} ${entry.dirs === 1 ? "carpeta" : "carpetas"}`);
-  if (entry.media) parts.push(`${entry.media} ${entry.media === 1 ? "foto o video" : "fotos y videos"}`);
-  if (entry.hidden) parts.push(`${entry.hidden} ${entry.hidden === 1 ? "oculto" : "ocultos"}`);
-  if (entry.others) parts.push(`${entry.others} ${entry.others === 1 ? "otro archivo" : "otros archivos"}`);
-  return parts.length > 0 ? parts.join(" · ") : "Vacía";
+  if (entry.dirs) parts.push(tn(entry.dirs, "{n} carpeta", "{n} carpetas"));
+  if (entry.media) parts.push(tn(entry.media, "{n} foto o video", "{n} fotos y videos"));
+  if (entry.hidden) parts.push(tn(entry.hidden, "{n} oculto", "{n} ocultos"));
+  if (entry.others) parts.push(tn(entry.others, "{n} otro archivo", "{n} otros archivos"));
+  return parts.length > 0 ? parts.join(" · ") : t("Vacía");
 }
 
 /** Windows agrega "(2)" o "- copia" al nombre cuando choca con otro archivo. */
@@ -2534,6 +2817,39 @@ function NativeGlyph() {
   );
 }
 
+/** Ícono de carpeta con hasta 4 fotos o videos de adentro. Pide solo la miniatura rápida (edge 0). */
+/** Nítida de respaldo para el mosaico cuando Windows no tiene la miniatura en caché. */
+const MOSAIC_FALLBACK_EDGE = 160;
+
+function FolderMosaic(props: {
+  entry: Entry;
+  thumbSrc: (entry: Entry) => string | undefined;
+  requestThumb: (entry: Entry, edge: number) => void;
+  tick: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const items: Entry[] = (props.entry.preview ?? []).map((item) => ({ name: "", size: 0, ...item }));
+  const key = items.map((item) => `${item.path}|${item.modifiedMs}`).join("\n");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver((seen) => {
+      if (seen.some((item) => item.isIntersecting)) items.forEach((item) => props.requestThumb(item, 0));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [key]);
+  return (
+    <div className={`thumb folder mosaic n${items.length}`} ref={ref} title={folderSummary(props.entry)}>
+      {items.map((item) => {
+        const src = props.thumbSrc(item);
+        return <span key={item.path}>{src && <img src={src} alt="" draggable={false} />}</span>;
+      })}
+      <span className="mosaic-badge"><FolderGlyph /></span>
+    </div>
+  );
+}
+
 function Thumb(props: {
   entry: Entry;
   edge: number;
@@ -2552,8 +2868,8 @@ function Thumb(props: {
     return () => observer.disconnect();
   }, [props.entry.path, props.entry.modifiedMs, props.edge]);
   return (
-    <div className="thumb" ref={ref}>
-      {props.src ? <img src={props.src} alt="" draggable={false} /> : <span>{props.entry.kind === "video" ? "Video" : ""}</span>}
+    <div className={`thumb media ${props.entry.kind}${props.src ? " loaded" : ""}`} ref={ref}>
+      {props.src ? <img src={props.src} alt="" draggable={false} /> : <span>{props.entry.kind === "video" ? t("Video") : ""}</span>}
       <KindBadge kind={props.entry.kind} />
     </div>
   );

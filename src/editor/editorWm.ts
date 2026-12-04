@@ -1,3 +1,4 @@
+import { N_ } from "../i18n";
 import { type Watermark, WM_DEFAULT, wmFont } from "./editorMark";
 
 export const WM_ICONS = [
@@ -9,12 +10,12 @@ export const WM_ICONS = [
 ];
 export const WM_TRACE = WM_ICONS.map((ch) => ({ ch, tip: ch }));
 export const WM_PLACES = [
-  ["tile", "Repetir", "Repetir en diagonal"],
-  ["center", "Centro", "Un sello al centro"],
-  ["tl", "↖", "Arriba a la izquierda"],
-  ["tr", "↗", "Arriba a la derecha"],
-  ["bl", "↙", "Abajo a la izquierda"],
-  ["br", "↘", "Abajo a la derecha"],
+  ["tile", N_("Repetir"), N_("Repetir en diagonal")],
+  ["center", N_("Centro"), N_("Un sello al centro")],
+  ["tl", "↖", N_("Arriba a la izquierda")],
+  ["tr", "↗", N_("Arriba a la derecha")],
+  ["bl", "↙", N_("Abajo a la izquierda")],
+  ["br", "↘", N_("Abajo a la derecha")],
 ] as const;
 
 export function wmNum(v: unknown, fallback: number, lo: number, hi: number) {

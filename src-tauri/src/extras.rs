@@ -6,6 +6,22 @@ use image::{DynamicImage, GenericImageView, ImageFormat};
 use serde::Serialize;
 use std::io::{BufReader, Cursor};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Turno de la búsqueda de parecidas: `cancel_similar` lo sube y las búsquedas en curso se detienen.
+static SIMILAR_TURN: AtomicU64 = AtomicU64::new(0);
+
+pub fn similar_turn() -> u64 {
+    SIMILAR_TURN.load(Ordering::SeqCst)
+}
+
+pub fn cancel_similar() {
+    SIMILAR_TURN.fetch_add(1, Ordering::SeqCst);
+}
+
+fn similar_cancelled(turn: u64) -> bool {
+    SIMILAR_TURN.load(Ordering::SeqCst) != turn
+}
 
 // ---------- formatos que el visor no puede mostrar directo ----------
 
@@ -271,7 +287,8 @@ pub fn group_similar(hashes: &[Option<Vec<u8>>], names: &[String], max_dist: u32
 }
 
 /// Calcula las huellas de varias fotos repartiendo el trabajo entre los núcleos disponibles.
-pub fn fingerprints(paths: &[std::path::PathBuf]) -> Vec<Option<Vec<u8>>> {
+/// Huella de cada foto. `None` si se canceló a medio camino (ver `cancel_similar`).
+pub fn fingerprints(paths: &[std::path::PathBuf], turn: u64) -> Option<Vec<Option<Vec<u8>>>> {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8);
     let chunk = paths.len().div_ceil(threads).max(1);
     let mut out: Vec<Option<Vec<u8>>> = Vec::with_capacity(paths.len());
@@ -281,7 +298,7 @@ pub fn fingerprints(paths: &[std::path::PathBuf]) -> Vec<Option<Vec<u8>>> {
             .map(|part| {
                 scope.spawn(move || {
                     part.iter()
-                        .map(|p| std::panic::catch_unwind(|| fingerprint(p)).ok().flatten())
+                        .map_while(|p| (!similar_cancelled(turn)).then(|| std::panic::catch_unwind(|| fingerprint(p)).ok().flatten()))
                         .collect::<Vec<_>>()
                 })
             })
@@ -290,7 +307,7 @@ pub fn fingerprints(paths: &[std::path::PathBuf]) -> Vec<Option<Vec<u8>>> {
             out.extend(handle.join().unwrap_or_default());
         }
     });
-    out
+    (!similar_cancelled(turn) && out.len() == paths.len()).then_some(out)
 }
 
 #[cfg(test)]

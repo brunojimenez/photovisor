@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { COMPUTER, type Entry } from "./api";
+import { t } from "./i18n";
 import { folderName } from "./format";
 import { DriveGlyph, FavGlyph, FolderMini, PcGlyph } from "./icons";
 
@@ -36,12 +37,12 @@ export function Tree(props: Props) {
       {props.quick.length > 0 && (
         <>
           <div className="node">
-            <button className="twist" aria-label={quickOpen ? "Contraer" : "Expandir"} onClick={toggleQuick}>
+            <button className="twist" aria-label={quickOpen ? t("Contraer") : t("Expandir")} onClick={toggleQuick}>
               {quickOpen ? "▾" : "▸"}
             </button>
             <button className="node-main" onClick={toggleQuick}>
               <FavGlyph />
-              <span>Acceso rápido</span>
+              <span>{t("Acceso rápido")}</span>
             </button>
           </div>
           {quickOpen &&
@@ -49,12 +50,12 @@ export function Tree(props: Props) {
         </>
       )}
       <div className={props.current === COMPUTER ? "node active" : "node"}>
-        <button className="twist" aria-label={open ? "Contraer" : "Expandir"} onClick={() => props.onToggle(COMPUTER)}>
+        <button className="twist" aria-label={open ? t("Contraer") : t("Expandir")} onClick={() => props.onToggle(COMPUTER)}>
           {open ? "▾" : "▸"}
         </button>
         <button className="node-main" onClick={() => props.onOpen(COMPUTER)}>
           <PcGlyph />
-          <span>Este equipo</span>
+          <span>{t("Este equipo")}</span>
         </button>
       </div>
       {open &&
@@ -72,7 +73,7 @@ function Node(props: Props & { path: string; depth: number; label?: string; driv
   return (
     <div>
       <div className={props.current === props.path ? "node active" : "node"} style={{ paddingLeft: 8 + props.depth * 14 }} data-drop={props.path}>
-        <button className="twist" aria-label={open ? "Contraer" : "Expandir"} onClick={() => props.onToggle(props.path)}>
+        <button className="twist" aria-label={open ? t("Contraer") : t("Expandir")} onClick={() => props.onToggle(props.path)}>
           {known && dirs.length === 0 ? "" : open ? "▾" : "▸"}
         </button>
         <button className="node-main" onClick={() => props.onOpen(props.path)}>

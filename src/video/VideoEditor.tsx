@@ -1,3 +1,4 @@
+import { N_, t, tn } from "../i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -92,11 +93,11 @@ type Tab = "trozos" | "encuadre" | "color" | "zonas" | "marca" | "texto" | "efec
 const COLOR_KEYS = ["brightness", "contrast", "saturate", "warmth", "tint"] as const;
 type ColorKey = (typeof COLOR_KEYS)[number];
 const COLOR_LABELS: Record<ColorKey, string> = {
-  brightness: "Brillo",
-  contrast: "Contraste",
-  saturate: "Saturación",
-  warmth: "Calidez",
-  tint: "Tinte",
+  get brightness() { return t("Brillo"); },
+  get contrast() { return t("Contraste"); },
+  get saturate() { return t("Saturación"); },
+  get warmth() { return t("Calidez"); },
+  get tint() { return t("Tinte"); },
 };
 
 /** Todo lo que el usuario decide en el editor. Se guarda en el catálogo y es lo que se deshace. */
@@ -176,9 +177,9 @@ function uiFrameFx(ui: Ui) {
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4];
 const SEG_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 4, 8];
 const SENSITIVITY: [number, string][] = [
-  [0.45, "Baja"],
-  [0.3, "Media"],
-  [0.2, "Alta"],
+  [0.45, N_("Baja")],
+  [0.3, N_("Media")],
+  [0.2, N_("Alta")],
 ];
 const POS_ARROWS: Record<TextPos, string> = { tl: "↖", tc: "↑", tr: "↗", ml: "←", mc: "•", mr: "→", bl: "↙", bc: "↓", br: "↘" };
 const TEXT_COLORS = ["#ffffff", "#ffd400", "#ff4d4d", "#4dd2ff", "#000000"];
@@ -187,7 +188,7 @@ const SIDE_MIN = 300;
 const SIDE_MAX = 600;
 const SIDE_DEF = 380;
 const ASPECTS: [number | null, string][] = [
-  [null, "Libre"],
+  [null, N_("Libre")],
   [16 / 9, "16:9"],
   [9 / 16, "9:16"],
   [1, "1:1"],
@@ -237,6 +238,8 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
   const [stage, setStage] = useState({ w: 800, h: 450 });
   const [view, setView] = useState({ from: 0, to: 1 });
   const [exporting, setExporting] = useState(false);
+  const [exportHidden, setExportHidden] = useState(false);
+  const [exportStatus, setExportStatus] = useState<ExportStatus>({ running: false, fraction: 0, files: 0, error: "" });
   const [wmImage, setWmImage] = useState<HTMLImageElement | null>(null);
   const [wmFileName, setWmFileName] = useState("");
   const [wmUrl, setWmUrl] = useState("");
@@ -331,7 +334,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
             next.texts = (next.texts ?? []).map((t) => ({ ...t, id: nextTextId++ }));
             uiRef.current = next;
             setUiState(next);
-            if (saved.stale) setBanner({ text: "El video cambió desde que guardaste estas marcas: revisa los trozos." });
+            if (saved.stale) setBanner({ text: t("El video cambió desde que guardaste estas marcas: revisa los trozos.") });
           } catch {
             /* marcas ilegibles: se parte de cero */
           }
@@ -359,7 +362,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
       if (path === entry.path) setPreviewName(name);
     } catch (e) {
       setNeedsPreview(false);
-      setBanner({ text: `No pude preparar la vista previa: ${String(e)}. Igual puedes marcar a ciegas y guardar.` });
+      setBanner({ text: t("No pude preparar la vista previa: {err}. Igual puedes marcar a ciegas y guardar.", { err: String(e) }) });
     } finally {
       off();
       setPreviewProg(null);
@@ -375,7 +378,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
     try {
       const found = await videoSuggest(path, sensitivity);
       setSuggest(found);
-      if (found.scenes.length === 0 && found.silences.length === 0) setBanner({ text: "No encontré cambios de escena ni silencios. Prueba con sensibilidad alta." });
+      if (found.scenes.length === 0 && found.silences.length === 0) setBanner({ text: t("No encontré cambios de escena ni silencios. Prueba con sensibilidad alta.") });
     } catch (e) {
       if (String(e) !== "cancelado") setBanner({ text: String(e) });
     } finally {
@@ -612,7 +615,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
     const next = addSeg(ui.segs, start, time, dur, id);
     setMarkIn(null);
     if (!next) {
-      setBanner({ text: "El trozo es demasiado corto: marca el inicio con I y el término más adelante con O." });
+      setBanner({ text: t("El trozo es demasiado corto: marca el inicio con I y el término más adelante con O.") });
       return;
     }
     change((u) => ({ ...u, segs: next }));
@@ -637,7 +640,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
     video?.pause();
     try {
       const path = await videoFrame(entry.path, video?.currentTime ?? time, { ...edit, subtitles: null });
-      setBanner({ text: `Fotograma guardado: ${path.split(/[\\/]/).pop()}`, photo: path });
+      setBanner({ text: t("Fotograma guardado: {name}", { name: path.split(/[\\/]/).pop() ?? "" }), photo: path });
     } catch (e) {
       setBanner({ text: String(e) });
     }
@@ -645,14 +648,15 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
 
   /** «Guardar como»: se elige la carpeta y se abre la ventana de guardar con ese destino. */
   async function saveAs() {
-    const picked = await open({ directory: true, multiple: false, title: "Guardar los trozos en…" });
+    const picked = await open({ directory: true, multiple: false, title: t("Guardar los trozos en…") });
     if (typeof picked !== "string") return;
     setSaveDir(picked);
     setExporting(true);
+    setExportHidden(false);
   }
 
   async function pickSubtitles() {
-    const picked = await open({ multiple: false, filters: [{ name: "Subtítulos", extensions: ["srt"] }] });
+    const picked = await open({ multiple: false, filters: [{ name: t("Subtítulos"), extensions: ["srt"] }] });
     if (typeof picked === "string") change((u) => ({ ...u, subtitles: picked }));
   }
 
@@ -671,13 +675,19 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
     const ctrl = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     let handled = true;
-    if (exporting) {
-      if (e.key === "Escape") setExporting(false);
+    if (exporting && !exportHidden) {
+      if (e.key === "Escape") {
+        if (exportStatus.running) setExportHidden(true);
+        else setExporting(false);
+      }
       return;
     }
     if (ctrl && key === "z") undo();
     else if (ctrl && (key === "y" || (e.shiftKey && key === "z"))) redo();
-    else if (ctrl && (key === "e" || key === "s")) setExporting(true);
+    else if (ctrl && (key === "e" || key === "s")) {
+      setExporting(true);
+      setExportHidden(false);
+    }
     else if (ctrl) handled = false;
     else if (e.key === " ") togglePlay();
     else if (key === "k") videoRef.current?.pause();
@@ -712,6 +722,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
     else if (e.key === "Escape") {
       if (markIn != null) setMarkIn(null);
       else if (document.fullscreenElement) void document.exitFullscreen();
+      else if (exporting && exportStatus.running) setExportHidden(false);
       else props.onClose();
     } else handled = false;
     if (handled) e.preventDefault();
@@ -730,7 +741,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
 
   function toggleFull() {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void colRef.current?.requestFullscreen().catch(() => setBanner({ text: "No se pudo pasar a pantalla completa." }));
+    else void colRef.current?.requestFullscreen().catch(() => setBanner({ text: t("No se pudo pasar a pantalla completa.") }));
   }
 
   function addRange(a: number, b: number) {
@@ -776,11 +787,11 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
           <span>{banner?.text ?? toolsErr}</span>
           {banner?.photo && (
             <button type="button" className="btn-ghost" onClick={() => props.onOpenPhoto(banner.photo!)}>
-              Abrir en el editor de fotos
+              {t("Abrir en el editor de fotos")}
             </button>
           )}
           {banner && (
-            <button type="button" title="Cerrar" aria-label="Cerrar" onClick={() => setBanner(null)}>
+            <button type="button" title={t("Cerrar")} aria-label={t("Cerrar")} onClick={() => setBanner(null)}>
               ×
             </button>
           )}
@@ -844,7 +855,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                       onError={() => {
                         // El original no se pudo reproducir: se prepara la copia de vista previa (una vez).
                         if (!previewTried.current) void startPreview();
-                        else if (previewName) setBanner({ text: "Tampoco se pudo reproducir la vista previa. Igual puedes marcar a ciegas y guardar." });
+                        else if (previewName) setBanner({ text: t("Tampoco se pudo reproducir la vista previa. Igual puedes marcar a ciegas y guardar.") });
                       }}
                     />
                     <canvas ref={canvasRef} className={glOk ? "" : "vhidden"} />
@@ -868,7 +879,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                           turn={turn}
                           round={zone.shape === "ellipse"}
                           aspect={null}
-                          label={zone.kind === "blur" ? "Difuminado" : "Pixelado"}
+                          label={zone.kind === "blur" ? t("Difuminado") : t("Pixelado")}
                           onChange={(rect) => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, ...rect } : z)) }), `zone${i}`)}
                         />
                       ) : (
@@ -890,18 +901,18 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                   ui.texts.map((t) => (textPngs[t.id] && (textVisible(t, time) || (tab === "texto" && t.id === textSel)) ? <img key={t.id} className="vwm" src={textPngs[t.id]} alt="" draggable={false} /> : null))}
               </div>
             </div>
-            {!glOk && (ui.zones.length > 0 || lut) && <p className="vnote">Sin WebGL2: el color y las zonas no se ven aquí, pero sí se exportan.</p>}
+            {!glOk && (ui.zones.length > 0 || lut) && <p className="vnote">{t("Sin WebGL2: el color y las zonas no se ven aquí, pero sí se exportan.")}</p>}
             {previewProg != null && (
               <div className="vpreparing">
-                <p>Preparando la vista previa…</p>
+                <p>{t("Preparando la vista previa…")}</p>
                 <div className="vbar">
                   <span style={{ width: `${Math.round(previewProg * 100)}%` }} />
                 </div>
-                <small>Este formato no se ve directo en Windows: armo una copia liviana (solo la primera vez). Lo que guardes sale del original, con toda su calidad.</small>
+                <small>{t("Este formato no se ve directo en Windows: armo una copia liviana (solo la primera vez). Lo que guardes sale del original, con toda su calidad.")}</small>
               </div>
             )}
-            {previewName && <div className="vpreview-tag" title="Lo que ves es una copia liviana; lo que guardes sale del original">Vista previa</div>}
-            <button type="button" className="editor-back" title="Volver (Esc)" aria-label="Volver" onPointerDown={(e) => e.stopPropagation()} onClick={props.onClose}>
+            {previewName && <div className="vpreview-tag" title={t("Lo que ves es una copia liviana; lo que guardes sale del original")}>{t("Vista previa")}</div>}
+            <button type="button" className="editor-back neon-ring" title={t("Volver (Esc)")} aria-label={t("Volver")} onPointerDown={(e) => e.stopPropagation()} onClick={props.onClose}>
               <GlyphIcon name="back" size={16} />
             </button>
             <div className="editor-caption" title={entry.name}>
@@ -909,13 +920,13 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                 .filter(Boolean)
                 .join(" · ")}
             </div>
-            {compare && <div className="editor-compare-tag">Original</div>}
+            {compare && <div className="editor-compare-tag">{t("Original")}</div>}
             <div className="editor-stage-tools" onPointerDown={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 className={`editor-compare-btn ${compare ? "on" : ""}`}
-                title="Mantén pulsado para ver el original, sin color, zonas ni marca"
-                aria-label="Ver original"
+                title={t("Mantén pulsado para ver el original, sin color, zonas ni marca")}
+                aria-label={t("Ver original")}
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);
                   setCompare(true);
@@ -924,32 +935,32 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                 onPointerCancel={() => setCompare(false)}
               >
                 <GlyphIcon name="eye" size={16} />
-                <span>Original</span>
+                <span>{t("Original")}</span>
               </button>
               <button
                 type="button"
                 className={`editor-compare-btn editor-keys-btn ${keysOpen ? "on" : ""}`}
-                title="Atajos de teclado"
-                aria-label="Atajos de teclado"
+                title={t("Atajos de teclado")}
+                aria-label={t("Atajos de teclado")}
                 onClick={() => setKeysOpen((v) => !v)}
               >
                 ?
               </button>
               {keysOpen && (
                 <dl className="editor-keys">
-                  <dt>I · O</dt><dd>marcar inicio · marcar fin</dd>
-                  <dt>Arrastrar en la línea</dt><dd>crear un trozo de una vez</dd>
-                  <dt>Espacio</dt><dd>reproducir o pausar</dd>
-                  <dt>J · K · L</dt><dd>atrás 1 s · pausa · adelante (L acelera)</dd>
-                  <dt>, · .</dt><dd>un cuadro atrás · adelante</dd>
-                  <dt>← → (Mayús)</dt><dd>1 s (5 s)</dd>
-                  <dt>↑ ↓ · Enter</dt><dd>elegir trozo · reproducirlo</dd>
-                  <dt>Supr</dt><dd>borrar el trozo elegido</dd>
-                  <dt>Rueda · 0</dt><dd>zoom · ajustar a la ventana</dd>
-                  <dt>F</dt><dd>pantalla completa</dd>
-                  <dt>Ctrl+Z · Ctrl+Y</dt><dd>deshacer · rehacer</dd>
-                  <dt>Ctrl+S</dt><dd>guardar</dd>
-                  <dt>Esc</dt><dd>volver</dd>
+                  <dt>I · O</dt><dd>{t("marcar inicio · marcar fin")}</dd>
+                  <dt>{t("Arrastrar en la línea")}</dt><dd>{t("crear un trozo de una vez")}</dd>
+                  <dt>{t("Espacio")}</dt><dd>{t("reproducir o pausar")}</dd>
+                  <dt>J · K · L</dt><dd>{t("atrás 1 s · pausa · adelante (L acelera)")}</dd>
+                  <dt>, · .</dt><dd>{t("un cuadro atrás · adelante")}</dd>
+                  <dt>{t("← → (Mayús)")}</dt><dd>1 s (5 s)</dd>
+                  <dt>{t("↑ ↓ · Enter")}</dt><dd>{t("elegir trozo · reproducirlo")}</dd>
+                  <dt>{t("Supr")}</dt><dd>{t("borrar el trozo elegido")}</dd>
+                  <dt>{t("Rueda · 0")}</dt><dd>{t("zoom · ajustar a la ventana")}</dd>
+                  <dt>F</dt><dd>{t("pantalla completa")}</dd>
+                  <dt>Ctrl+Z · Ctrl+Y</dt><dd>{t("deshacer · rehacer")}</dd>
+                  <dt>Ctrl+S</dt><dd>{t("guardar")}</dd>
+                  <dt>Esc</dt><dd>{t("volver")}</dd>
                 </dl>
               )}
             </div>
@@ -1001,7 +1012,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
         <aside className="editor-side" style={{ width: sideW, flex: `0 0 ${sideW}px` }}>
           <div
             className="split split-x editor-split"
-            title="Arrastrar para cambiar el ancho · doble clic restaura"
+            title={t("Arrastrar para cambiar el ancho · doble clic restaura")}
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -1029,39 +1040,40 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
             <div className="editor-save">
               <button
                 type="button"
-                className="btn-send"
-                title="Guardar los trozos como archivos nuevos junto al original (Ctrl+S). El video original no se toca."
+                className="btn-send neon-ring"
+                title={t("Guardar como archivos nuevos · Ctrl+S")}
                 disabled={!tools || exportSegs.length === 0}
                 onClick={() => {
                   setSaveDir(null);
                   setExporting(true);
+                  setExportHidden(false);
                 }}
               >
                 <GlyphIcon name="save" size={16} />
-                {ui.segs.length > 1 ? `Guardar ${ui.segs.length} trozos` : ui.segs.length === 1 ? "Guardar trozo" : "Guardar"}
+                {ui.segs.length > 1 ? `Guardar ${ui.segs.length} trozos` : ui.segs.length === 1 ? t("Guardar trozo") : t("Guardar")}
               </button>
               <button
                 type="button"
                 className="btn-ghost editor-ico-btn"
-                title="Guardar como… (elegir otra carpeta)"
-                aria-label="Guardar como"
+                title={t("Guardar como… (elegir otra carpeta)")}
+                aria-label={t("Guardar como")}
                 disabled={!tools || exportSegs.length === 0}
                 onClick={() => void saveAs()}
               >
                 <GlyphIcon name="savecopy" size={18} />
               </button>
-              <button type="button" className="btn-ghost editor-ico-btn" title="Guardar este cuadro como foto" aria-label="Guardar fotograma" disabled={!tools} onClick={() => void saveFrame()}>
+              <button type="button" className="btn-ghost editor-ico-btn" title={t("Guardar este cuadro como foto")} aria-label={t("Guardar fotograma")} disabled={!tools} onClick={() => void saveFrame()}>
                 <Camera size={18} aria-hidden />
               </button>
             </div>
             <span className="editor-save-size">
-              Al guardar {outputSize(frame, 1920).w}×{outputSize(frame, 1920).h}
+              {t("Al guardar")}{" "}{outputSize(frame, 1920).w}×{outputSize(frame, 1920).h}
             </span>
             <button
               type="button"
               className="btn-ghost editor-ico-btn editor-reset"
-              title="Restablecer efectos (los trozos se mantienen)"
-              aria-label="Restablecer"
+              title={t("Restablecer efectos (los trozos se mantienen)")}
+              aria-label={t("Restablecer")}
               onClick={() => change((u) => ({ ...uiZero(), segs: u.segs, wm: { ...u.wm, on: false } }))}
             >
               <GlyphIcon name="reset" size={18} />
@@ -1069,17 +1081,17 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
           </div>
           <div className="editor-side-main">
           <div className="editor-tools">
-            <TabBtn tab="trozos" cur={tab} set={setTab} title="Trozos (marcar inicio y fin)" dot={ui.segs.length > 0} icon={<Scissors size={20} strokeWidth={1.6} />} />
-            <TabBtn tab="color" cur={tab} set={setTab} title="Ajustar (looks y color)" dot={!!adjust || ui.vignette !== 0 || ui.marco !== 0} icon={<GlyphIcon name="tools" size={20} />} />
-            <TabBtn tab="encuadre" cur={tab} set={setTab} title="Posición (recortar, girar y voltear)" dot={!!ui.crop || ui.rotate !== 0 || ui.flipH || ui.flipV} icon={<GlyphIcon name="crop" size={20} />} />
-            <TabBtn tab="zonas" cur={tab} set={setTab} title="Difuminar o pixelar una zona" dot={ui.zones.length > 0} icon={<GlyphIcon name="blur" size={20} />} />
-            <TabBtn tab="marca" cur={tab} set={setTab} title="Marca de agua" dot={ui.wm.on} icon={<GlyphIcon name="wm" size={20} />} />
-            <TabBtn tab="texto" cur={tab} set={setTab} title="Textos que aparecen y desaparecen" dot={ui.texts.length > 0} icon={<Type size={20} strokeWidth={1.6} />} />
+            <TabBtn tab="trozos" cur={tab} set={setTab} title={t("Trozos")} dot={ui.segs.length > 0} icon={<Scissors size={20} strokeWidth={1.6} />} />
+            <TabBtn tab="color" cur={tab} set={setTab} title={t("editor|Ajustar")} dot={!!adjust || ui.vignette !== 0 || ui.marco !== 0} icon={<GlyphIcon name="tools" size={20} />} />
+            <TabBtn tab="encuadre" cur={tab} set={setTab} title={t("Posición")} dot={!!ui.crop || ui.rotate !== 0 || ui.flipH || ui.flipV} icon={<GlyphIcon name="crop" size={20} />} />
+            <TabBtn tab="zonas" cur={tab} set={setTab} title={t("Difuminar zonas")} dot={ui.zones.length > 0} icon={<GlyphIcon name="blur" size={20} />} />
+            <TabBtn tab="texto" cur={tab} set={setTab} title={t("Texto")} dot={ui.texts.length > 0} icon={<GlyphIcon name="text" size={20} />} />
+            <TabBtn tab="marca" cur={tab} set={setTab} title={t("Marca de agua")} dot={ui.wm.on} icon={<GlyphIcon name="wm" size={20} />} />
             <TabBtn
               tab="efectos"
               cur={tab}
               set={setTab}
-              title="Audio, velocidad, estabilizar, fundidos y subtítulos"
+              title={t("Audio y efectos")}
               dot={ui.mute || ui.volume !== 1 || ui.normalize || ui.speed !== 1 || ui.stabilize > 0 || ui.fadeIn > 0 || ui.fadeOut > 0 || !!ui.subtitles}
               icon={<Gauge size={20} strokeWidth={1.6} />}
             />
@@ -1089,7 +1101,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
               <Card title={`Trozos (${ui.segs.length})`}>
                 {ui.segs.length === 0 ? (
                   <p className="hint">
-                    Marca el inicio con <kbd>I</kbd> y el fin con <kbd>O</kbd>, o arrastra sobre la línea de tiempo.
+                    {t("Marca el inicio con")}{" "}<kbd>I</kbd> {t("y el fin con")}{" "}<kbd>O</kbd>{t(", o arrastra sobre la línea de tiempo.")}
                   </p>
                 ) : (
                   <ol className="vsegs">
@@ -1098,19 +1110,19 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                       return (
                         <li key={seg.id} className={seg.id === sel ? "on" : ""} onClick={() => { setSel(seg.id); seek(seg.start); }}>
                           <span className="vseg-n">{i + 1}</span>
-                          <button type="button" className="vseg-play" title="Reproducir este trozo (Enter)" aria-label="Reproducir este trozo" onClick={(e) => { e.stopPropagation(); playSeg(seg); }}>
+                          <button type="button" className="vseg-play" title={t("Reproducir este trozo (Enter)")} aria-label={t("Reproducir este trozo")} onClick={(e) => { e.stopPropagation(); playSeg(seg); }}>
                             <Play size={13} aria-hidden />
                           </button>
                           <span className="vseg-t">
                             {fmtTime(seg.start)}–{fmtTime(seg.end)}
-                            <small className={out > X_LIMIT ? "warn" : ""} title={out > X_LIMIT ? "X sin Premium acepta hasta 2:20" : undefined}>
+                            <small className={out > X_LIMIT ? "warn" : ""} title={out > X_LIMIT ? t("X sin Premium acepta hasta 2:20") : undefined}>
                               {fmtTime(out)}
                               {out > X_LIMIT ? " ⚠" : ""}
                             </small>
                           </span>
                           <input
                             className="vseg-name"
-                            placeholder="nombre"
+                            placeholder={t("nombre")}
                             value={seg.name}
                             maxLength={80}
                             onClick={(e) => e.stopPropagation()}
@@ -1121,7 +1133,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                           />
                           <select
                             className={`vseg-speed ${seg.speed ? "on" : ""}`}
-                            title="Velocidad de este trozo (0,5× = cámara lenta). «Igual» usa la de Efectos."
+                            title={t("Velocidad de este trozo (0,5× = cámara lenta). «Igual» usa la de Efectos.")}
                             value={seg.speed ? String(seg.speed) : ""}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) => {
@@ -1132,11 +1144,11 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                             <option value="">{ui.speed === 1 ? "1×" : `${String(ui.speed).replace(".", ",")}×`}</option>
                             {SEG_SPEEDS.filter((s) => s !== ui.speed).map((s) => (
                               <option key={s} value={String(s)}>
-                                {String(s).replace(".", ",")}×{s < 1 ? " lenta" : s > SILENT_FROM ? " rápida, sin audio" : s > 1 ? " rápida" : ""}
+                                {String(s).replace(".", ",")}×{s < 1 ? t(" lenta") : s > SILENT_FROM ? t(" rápida, sin audio") : s > 1 ? t(" rápida") : ""}
                               </option>
                             ))}
                           </select>
-                          <button type="button" className="vseg-del" title="Borrar (Supr)" aria-label="Borrar trozo" onClick={(e) => { e.stopPropagation(); deleteSeg(seg.id); }}>
+                          <button type="button" className="vseg-del" title={t("Borrar (Supr)")} aria-label={t("Borrar trozo")} onClick={(e) => { e.stopPropagation(); deleteSeg(seg.id); }}>
                             <Trash2 size={13} aria-hidden />
                           </button>
                         </li>
@@ -1145,14 +1157,14 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                   </ol>
                 )}
               </Card>
-              <Card title="Sugerir cortes">
-                <p className="hint">Busco en todo el video los cambios de escena y los silencios, y los marco en la línea de tiempo.</p>
+              <Card title={t("Sugerir cortes")}>
+                <p className="hint">{t("Marca en la línea de tiempo los cambios de escena y los silencios.")}</p>
                 <div className="vsuggest-row">
-                  <span className="hint">Sensibilidad</span>
+                  <span className="hint">{t("Sensibilidad")}</span>
                   <div className="editor-seg">
                     {SENSITIVITY.map(([value, label]) => (
                       <button key={label} type="button" className={sensitivity === value ? "on" : ""} disabled={suggesting != null} onClick={() => setSensitivity(value)}>
-                        {label}
+                        {t(label)}
                       </button>
                     ))}
                   </div>
@@ -1163,65 +1175,65 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                       <span style={{ width: `${Math.round(suggesting * 100)}%` }} />
                     </div>
                     <small>
-                      Revisando el video… {Math.round(suggesting * 100)} %{" "}
+                      {t("Revisando el video…")}{" "}{Math.round(suggesting * 100)} %{" "}
                       <button type="button" className="editor-eyedrop" onClick={() => void videoCancel()}>
-                        Detener
+                        {t("Detener")}
                       </button>
                     </small>
                   </div>
                 ) : (
                   <button type="button" className="btn-ghost vwide" disabled={!tools} onClick={() => void runSuggest()}>
-                    <Wand2 size={14} aria-hidden /> {suggest ? "Buscar de nuevo" : "Buscar cortes"}
+                    <Wand2 size={14} aria-hidden /> {suggest ? t("Buscar de nuevo") : t("Buscar cortes")}
                   </button>
                 )}
                 {suggest && suggesting == null && (
                   <>
                     <p className="hint">
-                      {suggest.scenes.length} {suggest.scenes.length === 1 ? "cambio de escena" : "cambios de escena"} (rayas blancas) ·{" "}
-                      {probe?.hasAudio === false ? "sin audio" : `${suggest.silences.length} ${suggest.silences.length === 1 ? "silencio" : "silencios"} (franjas grises)`}
+                      {tn(suggest.scenes.length, "{n} cambio de escena (rayas blancas)", "{n} cambios de escena (rayas blancas)")} ·{" "}
+                      {probe?.hasAudio === false ? t("sin audio") : tn(suggest.silences.length, "{n} silencio (franjas grises)", "{n} silencios (franjas grises)")}
                     </p>
                     <div className="editor-places">
-                      <button type="button" disabled={suggest.scenes.length === 0} title="Un trozo por escena (de al menos 1 s)" onClick={() => addRanges(scenesToRanges(suggest.scenes, dur))}>
-                        Trozos por escena
+                      <button type="button" disabled={suggest.scenes.length === 0} title={t("Un trozo por escena (de al menos 1 s)")} onClick={() => addRanges(scenesToRanges(suggest.scenes, dur))}>
+                        {t("Trozos por escena")}
                       </button>
-                      <button type="button" disabled={suggest.silences.length === 0} title="Un trozo por cada parte con sonido, sin los silencios" onClick={() => addRanges(speechRanges(suggest.silences, dur))}>
-                        Trozos sin silencios
+                      <button type="button" disabled={suggest.silences.length === 0} title={t("Un trozo por cada parte con sonido, sin los silencios")} onClick={() => addRanges(speechRanges(suggest.silences, dur))}>
+                        {t("Trozos sin silencios")}
                       </button>
                       <button type="button" onClick={() => setSuggest(null)}>
-                        Ocultar
+                        {t("Ocultar")}
                       </button>
                     </div>
                   </>
                 )}
               </Card>
-              <p className="hint">Atajos de teclado: botón «?» arriba a la derecha del video.</p>
+              <p className="hint">{t("Atajos de teclado: botón «?» arriba a la derecha del video.")}</p>
             </>
           )}
           {tab === "encuadre" && (
             <>
-              <Card title="Girar y voltear">
+              <Card title={t("Girar y voltear")}>
                 <div className="editor-places">
                   <button type="button" onClick={() => change((u) => ({ ...u, rotate: (u.rotate + 270) % 360 }))}>
-                    <RotateCcw size={14} aria-hidden /> Izquierda
+                    <RotateCcw size={14} aria-hidden /> {t("Izquierda")}
                   </button>
                   <button type="button" onClick={() => change((u) => ({ ...u, rotate: (u.rotate + 90) % 360 }))}>
-                    <RotateCw size={14} aria-hidden /> Derecha
+                    <RotateCw size={14} aria-hidden /> {t("Derecha")}
                   </button>
                   <button type="button" disabled={ui.rotate === 0} onClick={() => change((u) => ({ ...u, rotate: 0 }))}>
                     0°
                   </button>
                   <button type="button" className={ui.flipH ? "on" : ""} onClick={() => change((u) => ({ ...u, flipH: !u.flipH }))}>
-                    <FlipHorizontal2 size={14} aria-hidden /> Espejo
+                    <FlipHorizontal2 size={14} aria-hidden /> {t("Espejo")}
                   </button>
                   <button type="button" className={ui.flipV ? "on" : ""} onClick={() => change((u) => ({ ...u, flipV: !u.flipV }))}>
-                    <FlipVertical2 size={14} aria-hidden /> Invertir
+                    <FlipVertical2 size={14} aria-hidden /> {t("Invertir")}
                   </button>
                 </div>
               </Card>
-              <Card title="Recorte">
+              <Card title={t("Recorte")}>
                 <div className="editor-places">
                   <button type="button" className={!ui.crop ? "on" : ""} onClick={() => change((u) => ({ ...u, crop: null }))}>
-                    Sin recorte
+                    {t("Sin recorte")}
                   </button>
                   {ASPECTS.map(([aspect, label]) => (
                     <button
@@ -1233,24 +1245,24 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                         change((u) => ({ ...u, crop: centeredCrop(aspect, u.rotate, srcW, srcH, u.crop) }), "crop");
                       }}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
                 <p className="hint">
                   {ui.crop
-                    ? `Arrastra el marco o sus esquinas sobre el video. Lo de afuera (oscuro) se corta. Queda en ${frame.w} × ${frame.h}.`
-                    : "Elige una proporción: aparece un marco sobre el video que puedes mover y ajustar."}
+                    ? t("Arrastra el marco o sus esquinas. Queda en {w} × {h}.", { w: frame.w, h: frame.h })
+                    : t("Elige una proporción para recortar.")}
                 </p>
               </Card>
             </>
           )}
           {tab === "color" && (
             <>
-              <Card title="Looks">
+              <Card title={t("Looks")}>
                 <div className="vlooks">
                   <button type="button" className={ui.look == null ? "on" : ""} onClick={() => change((u) => ({ ...u, look: null }))}>
-                    Ninguno
+                    {t("Ninguno")}
                   </button>
                   {PRESETS.map((p) => (
                     <button
@@ -1265,15 +1277,15 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                   ))}
                 </div>
                 {ui.look && (
-                  <SliderRow icon="power" label="Intensidad" value={ui.lookAmount} min={0} max={100} def={100} onChange={(n) => change((u) => ({ ...u, lookAmount: n }), "lookAmount")} />
+                  <SliderRow icon="power" label={t("Intensidad")} value={ui.lookAmount} min={0} max={100} def={100} onChange={(n) => change((u) => ({ ...u, lookAmount: n }), "lookAmount")} />
                 )}
               </Card>
               <Card
-                title="Ajustes"
+                title={t("Ajustes")}
                 action={
                   COLOR_KEYS.some((k) => ui.color[k] !== 0) ? (
                     <button type="button" className="editor-eyedrop" onClick={() => change((u) => ({ ...u, color: uiZero().color }))}>
-                      Restablecer
+                      {t("Restablecer")}
                     </button>
                   ) : undefined
                 }
@@ -1282,67 +1294,67 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                   <SliderRow key={key} icon={key} label={COLOR_LABELS[key]} value={ui.color[key]} min={-100} max={100} def={0} onChange={(n) => change((u) => ({ ...u, color: { ...u.color, [key]: n } }), key)} />
                 ))}
               </Card>
-              <Card title="Viñeta y marco">
+              <Card title={t("Viñeta y marco")}>
                 <SliderRow
                   icon="vignette"
-                  label="Viñeta"
+                  label={t("Viñeta")}
                   value={ui.vignette}
                   min={-100}
                   max={100}
                   def={0}
-                  hint="Óvalo que oscurece (derecha) o aclara (izquierda) las orillas"
+                  hint={t("Óvalo que oscurece (derecha) o aclara (izquierda) las orillas")}
                   onChange={(n) => change((u) => ({ ...u, vignette: n }), "vignette")}
                 />
                 <SliderRow
                   icon="marco"
-                  label="Marco"
+                  label={t("Marco")}
                   value={ui.marco}
                   min={-100}
                   max={100}
                   def={0}
-                  hint="Borde difuminado: negro (derecha) o blanco (izquierda)"
+                  hint={t("Borde difuminado: negro (derecha) o blanco (izquierda)")}
                   onChange={(n) => change((u) => ({ ...u, marco: n }), "marco")}
                 />
-                <p className="hint">Izquierda claro, centro nada, derecha oscuro. Se suman a los del look elegido.</p>
+                <p className="hint">{t("Izquierda aclara, derecha oscurece.")}</p>
               </Card>
-              <p className="hint">Es el mismo motor de color de las fotos, convertido a una LUT. Nitidez, ruido y grano no se aplican a video.</p>
+              <p className="hint">{t("Mismo color que el editor de fotos.")}</p>
             </>
           )}
           {tab === "zonas" && (
             <>
-              <Card title="Tapar una zona">
+              <Card title={t("Tapar una zona")}>
                 <div className="editor-places">
                   <button type="button" disabled={ui.zones.length >= 8} onClick={() => { change((u) => ({ ...u, zones: [...u.zones, { x: 0.35, y: 0.3, w: 0.3, h: 0.4, kind: "blur", strength: 50, shape: "ellipse", soft: 20 }] })); setZoneSel(ui.zones.length); }}>
-                    + Difuminado
+                    {t("+ Difuminado")}
                   </button>
                   <button type="button" disabled={ui.zones.length >= 8} onClick={() => { change((u) => ({ ...u, zones: [...u.zones, { x: 0.35, y: 0.3, w: 0.3, h: 0.4, kind: "pixel", strength: 50, shape: "ellipse", soft: 20 }] })); setZoneSel(ui.zones.length); }}>
-                    + Pixelado
+                    {t("+ Pixelado")}
                   </button>
                 </div>
-                {ui.zones.length === 0 && <p className="hint">Una zona fija tapa lo mismo durante todo el video: una patente, una cara, un dato. Arrástrala y ajusta sus esquinas sobre el video.</p>}
+                {ui.zones.length === 0 && <p className="hint">{t("Tapa una patente o una cara durante todo el video.")}</p>}
                 {ui.zones.map((zone, i) => (
                   <div key={i} className={`vzone-row ${i === zoneSel ? "on" : ""}`} onClick={() => setZoneSel(i)}>
                     <div className="editor-seg">
                       <button type="button" className={zone.kind === "blur" ? "on" : ""} onClick={() => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, kind: "blur" } : z)) }))}>
-                        Difuminado
+                        {t("Difuminado")}
                       </button>
                       <button type="button" className={zone.kind === "pixel" ? "on" : ""} onClick={() => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, kind: "pixel" } : z)) }))}>
-                        Pixelado
+                        {t("Pixelado")}
                       </button>
-                      <button type="button" title="Quitar zona" aria-label="Quitar zona" onClick={(e) => { e.stopPropagation(); change((u) => ({ ...u, zones: u.zones.filter((_, j) => j !== i) })); setZoneSel(0); }}>
+                      <button type="button" title={t("Quitar zona")} aria-label={t("Quitar zona")} onClick={(e) => { e.stopPropagation(); change((u) => ({ ...u, zones: u.zones.filter((_, j) => j !== i) })); setZoneSel(0); }}>
                         <Trash2 size={13} aria-hidden />
                       </button>
                     </div>
                     <div className="editor-seg">
                       <button type="button" className={zone.shape !== "ellipse" ? "on" : ""} onClick={() => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, shape: "rect" } : z)) }))}>
-                        ▭ Rectángulo
+                        {t("▭ Rectángulo")}
                       </button>
                       <button type="button" className={zone.shape === "ellipse" ? "on" : ""} onClick={() => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, shape: "ellipse" } : z)) }))}>
-                        ◯ Óvalo
+                        {t("◯ Óvalo")}
                       </button>
                       <button
                         type="button"
-                        title="Hacerla circular (mismo ancho y alto en el video)"
+                        title={t("Hacerla circular (mismo ancho y alto en el video)")}
                         onClick={() =>
                           change((u) => ({
                             ...u,
@@ -1356,31 +1368,31 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                           }))
                         }
                       >
-                        Círculo
+                        {t("Círculo")}
                       </button>
                     </div>
-                    <SliderRow icon="power" label="Intensidad" value={zone.strength} min={1} max={100} def={50} onChange={(n) => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, strength: n } : z)) }), `zs${i}`)} />
+                    <SliderRow icon="power" label={t("Intensidad")} value={zone.strength} min={1} max={100} def={50} onChange={(n) => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, strength: n } : z)) }), `zs${i}`)} />
                     <SliderRow
                       icon="feather"
-                      label="Borde"
+                      label={t("Borde")}
                       value={zone.soft}
                       min={0}
                       max={100}
                       def={0}
                       fmt={(n) => (n === 0 ? "duro" : `${n}`)}
-                      hint="0 = borde duro; más alto = el efecto se desvanece hacia el borde"
+                      hint={t("0 = borde duro; más alto = el efecto se desvanece hacia el borde")}
                       onChange={(n) => change((u) => ({ ...u, zones: u.zones.map((z, j) => (j === i ? { ...z, soft: n } : z)) }), `zsoft${i}`)}
                     />
                   </div>
                 ))}
               </Card>
-              <p className="hint">Aquí ves el cuadro completo, sin recorte ni giro. Hasta 8 zonas.</p>
+              <p className="hint">{t("Hasta 8 zonas, sobre el cuadro completo.")}</p>
             </>
           )}
           {tab === "marca" && (
             <>
               <WatermarkDesigner wm={ui.wm} setWm={(update) => change((u) => ({ ...u, wm: update(u.wm) }), "wm")} fileName={wmFileName} onPickImage={pickWmImage} />
-              <p className="hint">La marca se ajusta al cuadro ya recortado y girado ({frame.w} × {frame.h}).</p>
+              <p className="hint">{t("Sobre el cuadro final ({w} × {h}).", { w: frame.w, h: frame.h })}</p>
             </>
           )}
           {tab === "texto" && (
@@ -1393,35 +1405,35 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                   onClick={() => {
                     const id = nextTextId++;
                     const start = clamp(time, 0, Math.max(0, dur - 0.5));
-                    const t: VText = { id, text: "Texto", start, end: Math.min(dur || start + 3, start + 3), size: 7, pos: "bc", color: "#ffffff", box: false };
-                    change((u) => ({ ...u, texts: [...u.texts, t] }));
+                    const fresh: VText = { id, text: t("Texto"), start, end: Math.min(dur || start + 3, start + 3), size: 7, pos: "bc", color: "#ffffff", box: false };
+                    change((u) => ({ ...u, texts: [...u.texts, fresh] }));
                     setTextSel(id);
                   }}
                 >
-                  <Type size={14} aria-hidden /> Agregar texto aquí ({fmtTime(time)})
+                  <Type size={14} aria-hidden /> {t("Agregar texto aquí ({time})", { time: fmtTime(time) })}
                 </button>
-                {ui.texts.length === 0 && <p className="hint">Un título, un chiste, un dato: aparece desde el punto del video que elijas y dura lo que digas. Hasta 8.</p>}
-                {ui.texts.map((t) => {
-                  const set = (patch: Partial<VText>, key = "") => change((u) => ({ ...u, texts: u.texts.map((x) => (x.id === t.id ? { ...x, ...patch } : x)) }), key);
+                {ui.texts.length === 0 && <p className="hint">{t("Hasta 8 textos, cada uno con su inicio y fin.")}</p>}
+                {ui.texts.map((vt) => {
+                  const set = (patch: Partial<VText>, key = "") => change((u) => ({ ...u, texts: u.texts.map((x) => (x.id === vt.id ? { ...x, ...patch } : x)) }), key);
                   return (
                     <div
-                      key={t.id}
-                      className={`vzone-row vtext-row ${t.id === textSel ? "on" : ""}`}
+                      key={vt.id}
+                      className={`vzone-row vtext-row ${vt.id === textSel ? "on" : ""}`}
                       onClick={() => {
-                        if (textSel !== t.id) seek(t.start);
-                        setTextSel(t.id);
+                        if (textSel !== vt.id) seek(vt.start);
+                        setTextSel(vt.id);
                       }}
                     >
                       <div className="vtext-head">
-                        <textarea className="vseg-name vtext-input" rows={2} value={t.text} maxLength={200} onChange={(e) => set({ text: e.target.value }, `text${t.id}`)} />
+                        <textarea className="vseg-name vtext-input" rows={2} value={vt.text} maxLength={200} onChange={(e) => set({ text: e.target.value }, `text${vt.id}`)} />
                         <button
                           type="button"
                           className="vseg-del"
-                          title="Quitar texto"
-                          aria-label="Quitar texto"
+                          title={t("Quitar texto")}
+                          aria-label={t("Quitar texto")}
                           onClick={(e) => {
                             e.stopPropagation();
-                            change((u) => ({ ...u, texts: u.texts.filter((x) => x.id !== t.id) }));
+                            change((u) => ({ ...u, texts: u.texts.filter((x) => x.id !== vt.id) }));
                           }}
                         >
                           <Trash2 size={13} aria-hidden />
@@ -1429,34 +1441,34 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                       </div>
                       <div className="vtext-times">
                         <span>
-                          Desde <b>{fmtTime(t.start)}</b>
-                          <button type="button" className="editor-eyedrop" title="Que empiece en el punto actual del video" onClick={(e) => { e.stopPropagation(); set({ start: Math.min(time, t.end - 0.1) }); }}>
-                            aquí
+                          {t("Desde")}{" "}<b>{fmtTime(vt.start)}</b>
+                          <button type="button" className="editor-eyedrop" title={t("Que empiece en el punto actual del video")} onClick={(e) => { e.stopPropagation(); set({ start: Math.min(time, vt.end - 0.1) }); }}>
+                            {t("aquí")}
                           </button>
                         </span>
                         <span>
-                          hasta <b>{fmtTime(t.end)}</b>
-                          <button type="button" className="editor-eyedrop" title="Que termine en el punto actual del video" onClick={(e) => { e.stopPropagation(); set({ end: Math.max(time, t.start + 0.1) }); }}>
-                            aquí
+                          {t("hasta")}{" "}<b>{fmtTime(vt.end)}</b>
+                          <button type="button" className="editor-eyedrop" title={t("Que termine en el punto actual del video")} onClick={(e) => { e.stopPropagation(); set({ end: Math.max(time, vt.start + 0.1) }); }}>
+                            {t("aquí")}
                           </button>
                         </span>
                       </div>
-                      <SliderRow icon="power" label="Tamaño" value={t.size} min={3} max={20} def={7} onChange={(n) => set({ size: n }, `tsize${t.id}`)} />
+                      <SliderRow icon="power" label={t("Tamaño")} value={vt.size} min={3} max={20} def={7} onChange={(n) => set({ size: n }, `tsize${vt.id}`)} />
                       <div className="vtext-style">
-                        <div className="vtext-pos" role="group" aria-label="Posición">
+                        <div className="vtext-pos" role="group" aria-label={t("Posición")}>
                           {TEXT_POSITIONS.map((p) => (
-                            <button key={p} type="button" className={t.pos === p ? "on" : ""} title="Posición en el cuadro" onClick={() => set({ pos: p })}>
+                            <button key={p} type="button" className={vt.pos === p ? "on" : ""} title={t("Posición en el cuadro")} onClick={() => set({ pos: p })}>
                               {POS_ARROWS[p]}
                             </button>
                           ))}
                         </div>
                         <div className="vtext-colors">
                           {TEXT_COLORS.map((c) => (
-                            <button key={c} type="button" className={t.color === c ? "on" : ""} style={{ background: c }} title="Color" aria-label={`Color ${c}`} onClick={() => set({ color: c })} />
+                            <button key={c} type="button" className={vt.color === c ? "on" : ""} style={{ background: c }} title={t("Color")} aria-label={`Color ${c}`} onClick={() => set({ color: c })} />
                           ))}
                           <label className="editor-pin">
-                            <input type="checkbox" checked={t.box} onChange={(e) => set({ box: e.target.checked })} />
-                            fondo
+                            <input type="checkbox" checked={vt.box} onChange={(e) => set({ box: e.target.checked })} />
+                            {t("fondo")}
                           </label>
                         </div>
                       </div>
@@ -1464,37 +1476,37 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                   );
                 })}
               </Card>
-              <p className="hint">Los tiempos son del video original: si un trozo pasa por ahí, el texto aparece en ese trozo.</p>
+              <p className="hint">{t("Los tiempos son del video original.")}</p>
             </>
           )}
           {tab === "efectos" && (
             <>
-              <Card title="Audio">
+              <Card title={t("Audio")}>
                 <label className="editor-pin">
                   <input type="checkbox" checked={ui.mute} onChange={(e) => change((u) => ({ ...u, mute: e.target.checked }))} />
-                  quitar el audio {probe && !probe.hasAudio ? "(este video no tiene)" : ""}
+                  {t("quitar el audio")}{" "}{probe && !probe.hasAudio ? t("(este video no tiene)") : ""}
                 </label>
                 {!ui.mute && (
                   <>
                     <SliderRow
                       icon="brightness"
-                      label="Volumen"
+                      label={t("Volumen")}
                       value={Math.round(ui.volume * 100)}
                       min={0}
                       max={300}
                       def={100}
                       fmt={(n) => `${n} %`}
-                      hint="Sobre 100 % solo se oye al guardar"
+                      hint={t("Sobre 100 % solo se oye al guardar")}
                       onChange={(n) => change((u) => ({ ...u, volume: n / 100 }), "volume")}
                     />
-                    <label className="editor-pin" title="Sube lo bajo y baja lo fuerte hasta un volumen parejo (estándar de streaming). Se oye al guardar.">
+                    <label className="editor-pin" title={t("Volumen parejo · se oye al guardar")}>
                       <input type="checkbox" checked={ui.normalize} onChange={(e) => change((u) => ({ ...u, normalize: e.target.checked }))} />
-                      emparejar el volumen (normalizar)
+                      {t("emparejar el volumen (normalizar)")}
                     </label>
                   </>
                 )}
               </Card>
-              <Card title="Velocidad">
+              <Card title={t("Velocidad")}>
                 <div className="editor-seg">
                   {SPEEDS.map((s) => (
                     <button key={s} type="button" className={ui.speed === s ? "on" : ""} onClick={() => change((u) => ({ ...u, speed: s }))}>
@@ -1502,50 +1514,50 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                     </button>
                   ))}
                 </div>
-                <p className="hint">Para un trozo en cámara lenta y el resto normal, elige su velocidad en la lista de Trozos.</p>
+                <p className="hint">{t("La velocidad de un solo trozo se elige en Trozos.")}</p>
                 {(ui.speed < 1 || ui.segs.some((s) => s.speed != null && s.speed < 1)) && (
-                  <label className="editor-pin" title="Inventa los cuadros que faltan para que la cámara lenta no se vea a saltos. Guardar tarda mucho más.">
+                  <label className="editor-pin" title={t("Cámara lenta sin saltos · guardar tarda más")}>
                     <input type="checkbox" checked={ui.smoothSlow} onChange={(e) => change((u) => ({ ...u, smoothSlow: e.target.checked }))} />
-                    cámara lenta suave (tarda más al guardar)
+                    {t("cámara lenta suave (tarda más al guardar)")}
                   </label>
                 )}
               </Card>
-              <Card title="Estabilizar">
+              <Card title={t("Estabilizar")}>
                 <SliderRow
                   icon="power"
-                  label="Suavizar"
+                  label={t("Suavizar")}
                   value={ui.stabilize}
                   min={0}
                   max={100}
                   def={0}
                   fmt={(n) => (n === 0 ? "no" : `${n}`)}
-                  hint="Quita el temblor de la cámara en mano"
+                  hint={t("Quita el temblor de la cámara en mano")}
                   onChange={(n) => change((u) => ({ ...u, stabilize: n }), "stabilize")}
                 />
                 <p className="hint">
                   {ui.stabilize > 0
-                    ? "Se ve al guardar: primero se mide el movimiento y después se corrige, acercando un poco la imagen para no mostrar bordes. Guardar tarda casi el doble."
-                    : "Para videos grabados con la cámara en mano. No tiene vista previa."}
+                    ? t("Se ve al guardar, que tarda casi el doble.")
+                    : t("Para videos grabados a mano. Sin vista previa.")}
                 </p>
               </Card>
-              <Card title="Fundidos">
-                <SliderRow icon="brightness" label="Entrada" value={Math.round(ui.fadeIn * 10)} min={0} max={30} def={0} fmt={(n) => `${(n / 10).toFixed(1)} s`} onChange={(n) => change((u) => ({ ...u, fadeIn: n / 10 }), "fadeIn")} />
-                <SliderRow icon="black" label="Salida" value={Math.round(ui.fadeOut * 10)} min={0} max={30} def={0} fmt={(n) => `${(n / 10).toFixed(1)} s`} onChange={(n) => change((u) => ({ ...u, fadeOut: n / 10 }), "fadeOut")} />
-                <p className="hint">Desde y hacia negro, en cada trozo (imagen y sonido). No se ven en la vista previa.</p>
+              <Card title={t("Fundidos")}>
+                <SliderRow icon="brightness" label={t("Entrada")} value={Math.round(ui.fadeIn * 10)} min={0} max={30} def={0} fmt={(n) => `${(n / 10).toFixed(1)} s`} onChange={(n) => change((u) => ({ ...u, fadeIn: n / 10 }), "fadeIn")} />
+                <SliderRow icon="black" label={t("Salida")} value={Math.round(ui.fadeOut * 10)} min={0} max={30} def={0} fmt={(n) => `${(n / 10).toFixed(1)} s`} onChange={(n) => change((u) => ({ ...u, fadeOut: n / 10 }), "fadeOut")} />
+                <p className="hint">{t("En cada trozo. Se ven al guardar.")}</p>
               </Card>
               <Card
-                title="Subtítulos"
+                title={t("Subtítulos")}
                 action={
                   ui.subtitles ? (
                     <button type="button" className="editor-eyedrop" onClick={() => change((u) => ({ ...u, subtitles: null }))}>
-                      Quitar
+                      {t("Quitar")}
                     </button>
                   ) : undefined
                 }
               >
-                {ui.subtitles ? <p className="hint vfile">{ui.subtitles.split(/[\\/]/).pop()}</p> : <p className="hint">Un archivo .srt con los tiempos del video original. Se queman en la imagen al exportar.</p>}
+                {ui.subtitles ? <p className="hint vfile">{ui.subtitles.split(/[\\/]/).pop()}</p> : <p className="hint">{t("Un .srt con los tiempos del video original.")}</p>}
                 <button type="button" className="btn-ghost vwide" onClick={() => void pickSubtitles()}>
-                  {ui.subtitles ? "Cambiar .srt…" : "Elegir .srt…"}
+                  {ui.subtitles ? t("Cambiar .srt…") : t("Elegir .srt…")}
                 </button>
               </Card>
             </>
@@ -1564,11 +1576,37 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
           dir={saveDir}
           onDir={setSaveDir}
           onClose={() => setExporting(false)}
+          hidden={exportHidden}
+          onHide={() => setExportHidden(true)}
+          onStatus={setExportStatus}
         />
+      )}
+      {exporting && exportHidden && (
+        <button
+          type="button"
+          className={`vjob ${exportStatus.error ? "err" : !exportStatus.running ? "ok" : ""}`}
+          title={t("Ver el guardado")}
+          onClick={() => setExportHidden(false)}
+        >
+          {exportStatus.running ? (
+            <>
+              <span className="vjob-bar">
+                <span style={{ width: `${Math.round(exportStatus.fraction * 100)}%` }} />
+              </span>
+              {t("Guardando {pct} %", { pct: Math.round(exportStatus.fraction * 100) })}
+            </>
+          ) : exportStatus.error ? (
+            t("No se pudo guardar · ver")
+          ) : (
+            tn(exportStatus.files, "Listo: {n} archivo · ver", "Listo: {n} archivos · ver")
+          )}
+        </button>
       )}
     </div>
   );
 }
+
+type ExportStatus = { running: boolean; fraction: number; files: number; error: string };
 
 /** Recorte centrado más grande con la proporción pedida (en el cuadro ya girado). Libre conserva el actual. */
 function centeredCrop(aspect: number | null, rotate: number, w: number, h: number, current: VideoRect | null): VideoRect | null {
@@ -1588,7 +1626,7 @@ function TabBtn(props: { tab: Tab; cur: Tab; set: (t: Tab) => void; icon: React.
   return (
     <button type="button" className={`btn-ghost ${props.cur === props.tab ? "on" : ""}`} title={props.title} aria-label={props.title} onClick={() => props.set(props.tab)}>
       {props.icon}
-      {props.dot && <i className="tab-dot" aria-label="con cambios" />}
+      {props.dot && <i className="tab-dot" aria-label={t("con cambios")} />}
     </button>
   );
 }
@@ -1716,28 +1754,28 @@ function Transport(props: {
 }) {
   return (
     <div className="vtransport">
-      <button type="button" className="icon-btn" title="Un cuadro atrás (,)" aria-label="Un cuadro atrás" onClick={() => props.onStep(-1)}>
+      <button type="button" className="icon-btn" title={t("Un cuadro atrás (,)")} aria-label={t("Un cuadro atrás")} onClick={() => props.onStep(-1)}>
         <SkipBack size={15} aria-hidden />
       </button>
-      <button type="button" className="icon-btn primary" title="Reproducir / pausar (Espacio)" aria-label="Reproducir o pausar" onClick={props.onPlay}>
+      <button type="button" className="icon-btn primary" title={t("Reproducir / pausar (Espacio)")} aria-label={t("Reproducir o pausar")} onClick={props.onPlay}>
         {props.playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
       </button>
-      <button type="button" className="icon-btn" title="Un cuadro adelante (.)" aria-label="Un cuadro adelante" onClick={() => props.onStep(1)}>
+      <button type="button" className="icon-btn" title={t("Un cuadro adelante (.)")} aria-label={t("Un cuadro adelante")} onClick={() => props.onStep(1)}>
         <SkipForward size={15} aria-hidden />
       </button>
       <span className="vtime">
         {fmtTime(props.time, 2)} <small>/ {fmtTime(props.dur, 1)}</small>
         {props.shuttle > 1 && <small className="vshuttle">{props.shuttle}×</small>}
       </span>
-      <span title={props.mute ? "Sin audio al guardar" : "Con audio"} className="vmute">
+      <span title={props.mute ? t("Sin audio al guardar") : t("Con audio")} className="vmute">
         {props.mute ? <VolumeX size={15} aria-hidden /> : <Volume2 size={15} aria-hidden />}
       </span>
       <span className="vspacer" />
       <button
         type="button"
         className={`btn-ghost vmark ${props.markIn != null ? "set" : "next"}`}
-        aria-label="Marcar inicio (I)"
-        data-tip={props.markIn != null ? `Inicio en ${fmtTime(props.markIn)} · I para moverlo` : "Marcar inicio · I"}
+        aria-label={t("Marcar inicio (I)")}
+        title={props.markIn != null ? t("Inicio en {time} · I para moverlo", { time: fmtTime(props.markIn) }) : t("Marcar inicio · I")}
         onClick={props.onIn}
       >
         <MarkGlyph side="start" />
@@ -1746,37 +1784,37 @@ function Transport(props: {
       <button
         type="button"
         className={`btn-ghost vmark ${props.markIn != null ? "next" : ""}`}
-        aria-label="Marcar fin (O)"
-        data-tip="Marcar fin y crear trozo · O"
+        aria-label={t("Marcar fin (O)")}
+        title={t("Marcar fin y crear trozo · O")}
         onClick={props.onOut}
       >
         <MarkGlyph side="end" />
       </button>
       <span className="vspacer" />
       <div className="editor-zoom vbar-tools">
-        <button type="button" className="editor-zoom-sq" title="Girar 90° a la izquierda" aria-label="Girar a la izquierda" onClick={() => props.onRotate(-90)}>
+        <button type="button" className="editor-zoom-sq" title={t("Girar 90° a la izquierda")} aria-label={t("Girar a la izquierda")} onClick={() => props.onRotate(-90)}>
           <GlyphIcon name="rotl" size={16} />
         </button>
-        <button type="button" className="editor-zoom-sq" title="Girar 90° a la derecha" aria-label="Girar a la derecha" onClick={() => props.onRotate(90)}>
+        <button type="button" className="editor-zoom-sq" title={t("Girar 90° a la derecha")} aria-label={t("Girar a la derecha")} onClick={() => props.onRotate(90)}>
           <GlyphIcon name="rotr" size={16} />
         </button>
         <span className="editor-zoom-sep" aria-hidden />
-        <button type="button" className="editor-zoom-sq" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!props.canUndo} onClick={props.onUndo}>
+        <button type="button" className="editor-zoom-sq" title={t("Deshacer (Ctrl+Z)")} aria-label={t("Deshacer")} disabled={!props.canUndo} onClick={props.onUndo}>
           <Undo2 size={14} aria-hidden />
         </button>
-        <button type="button" className="editor-zoom-sq" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled={!props.canRedo} onClick={props.onRedo}>
+        <button type="button" className="editor-zoom-sq" title={t("Rehacer (Ctrl+Y)")} aria-label={t("Rehacer")} disabled={!props.canRedo} onClick={props.onRedo}>
           <Redo2 size={14} aria-hidden />
         </button>
         <span className="editor-zoom-sep" aria-hidden />
-        <button type="button" className={`editor-zoom-sq ${props.fitted ? "on" : ""}`} title="Ajustar a la ventana (0)" onClick={() => props.onZoom("fit")}>
+        <button type="button" className={`editor-zoom-sq ${props.fitted ? "on" : ""}`} title={t("Ajustar a la ventana (0)")} onClick={() => props.onZoom("fit")}>
           <GlyphIcon name="fitbox" size={14} />
         </button>
-        <button type="button" className="editor-zoom-btn" title="Alejar (−)" onClick={() => props.onZoomBy(1 / 1.2)}>
+        <button type="button" className="editor-zoom-btn" title={t("Alejar (−)")} onClick={() => props.onZoomBy(1 / 1.2)}>
           −
         </button>
         <select
           className="editor-zoom-pct"
-          title="Zoom (rueda del mouse sobre el video)"
+          title={t("Zoom (rueda del mouse sobre el video)")}
           value={props.fitted ? "fit" : String(props.zoomPct)}
           onChange={(e) => props.onZoom(e.target.value === "fit" ? "fit" : Number(e.target.value) / 100)}
         >
@@ -1788,11 +1826,11 @@ function Transport(props: {
           ))}
           {!props.fitted && !ZOOMS.includes(props.zoomPct) && <option value={String(props.zoomPct)}>{props.zoomPct}%</option>}
         </select>
-        <button type="button" className="editor-zoom-btn" title="Acercar (+)" onClick={() => props.onZoomBy(1.2)}>
+        <button type="button" className="editor-zoom-btn" title={t("Acercar (+)")} onClick={() => props.onZoomBy(1.2)}>
           +
         </button>
         <span className="editor-zoom-sep" aria-hidden />
-        <button type="button" className={`editor-zoom-sq ${props.full ? "on" : ""}`} title={props.full ? "Salir de pantalla completa (F o Esc)" : "Pantalla completa (F)"} aria-label="Pantalla completa" onClick={props.onFull}>
+        <button type="button" className={`editor-zoom-sq ${props.full ? "on" : ""}`} title={props.full ? t("Salir de pantalla completa (F o Esc)") : t("Pantalla completa (F)")} aria-label={t("Pantalla completa")} onClick={props.onFull}>
           {props.full ? <Minimize size={14} aria-hidden /> : <Maximize size={14} aria-hidden />}
         </button>
       </div>
@@ -1878,7 +1916,7 @@ function Timeline(props: {
       <div
         className="vtrack"
         ref={ref}
-        title="Clic: ir a ese punto · Presionar y arrastrar: crear un trozo"
+        title={t("Clic: ir a ese punto · Presionar y arrastrar: crear un trozo")}
         style={props.strip ? { backgroundImage: `url(${props.strip})`, backgroundSize: `${100 / span}% 100%`, backgroundPosition: `${span < 1 ? (view.from / (1 - span)) * 100 : 0}% 0` } : undefined}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -1921,7 +1959,7 @@ function Timeline(props: {
               <span
                 key={edge}
                 className={`vedge ${edge}`}
-                title={edge === "start" ? "Arrastra para mover el inicio" : "Arrastra para mover el fin"}
+                title={edge === "start" ? t("Arrastra para mover el inicio") : t("Arrastra para mover el fin")}
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   ref.current!.setPointerCapture(e.pointerId);
@@ -1938,10 +1976,10 @@ function Timeline(props: {
       </div>
       <div className="vzoom">
         <Film size={12} aria-hidden />
-        <span>Arrastra sobre la línea para crear un trozo · {span < 0.999 ? `${Math.round(100 / span)} % · Ctrl+rueda` : "Ctrl+rueda para ampliar"}</span>
+        <span>{t("Arrastra sobre la línea para crear un trozo")} · {span < 0.999 ? `${Math.round(100 / span)} % · ${t("Ctrl+rueda")}` : t("Ctrl+rueda para ampliar")}</span>
         {span < 0.999 && (
           <button type="button" className="editor-eyedrop" onClick={() => props.setView({ from: 0, to: 1 })}>
-            Ver todo
+            {t("Ver todo")}
           </button>
         )}
       </div>
@@ -1960,6 +1998,10 @@ function ExportDialog(props: {
   dir: string | null;
   onDir: (dir: string | null) => void;
   onClose: () => void;
+  /** Oculto mientras guarda en segundo plano: sigue montado para no perder el avance. */
+  hidden: boolean;
+  onHide: () => void;
+  onStatus: (status: ExportStatus) => void;
 }) {
   const speedOf = (s: Seg) => segSpeed(s, props.edit.speed);
   const encode = needsEncode(props.edit) || props.segs.some((s) => speedOf(s) !== 1);
@@ -1968,7 +2010,7 @@ function ExportDialog(props: {
     const saved = localStorage.getItem("video.mode");
     return saved === "copy" || saved === "gif" || saved === "audio" ? saved : "x";
   });
-  const [destId, setDestId] = useState(() => localStorage.getItem("video.dest") ?? "x");
+  const [destId, setDestId] = useState(() => localStorage.getItem("video.dest") ?? "calidad");
   const [customMb, setCustomMb] = useState(() => Number(localStorage.getItem("video.mb")) || 10);
   const [join, setJoin] = useState(false);
   const [running, setRunning] = useState(false);
@@ -2021,7 +2063,7 @@ function ExportDialog(props: {
       );
       setDone(result);
     } catch (e) {
-      setErr(String(e) === "cancelado" ? "Guardado cancelado." : String(e));
+      setErr(String(e) === "cancelado" ? t("Guardado cancelado.") : String(e));
     } finally {
       setRunning(false);
     }
@@ -2029,27 +2071,35 @@ function ExportDialog(props: {
 
   const overall = progress ? (progress.index + progress.fraction) / n : 0;
   const label = (sec: number) => fmtTime(sec, 0);
+  const { onStatus } = props;
+  useEffect(() => {
+    onStatus({ running, fraction: overall, files: done?.length ?? 0, error: err });
+  }, [running, overall, done, err, onStatus]);
   return (
-    <div className="vmodal-back" onPointerDown={(e) => e.target === e.currentTarget && !running && props.onClose()}>
-      <div className="vmodal" role="dialog" aria-label="Guardar">
-        <h3>{props.segs.length === 1 && props.segs[0].id === 0 ? "Guardar el video" : `Guardar ${n} ${n === 1 ? "trozo" : "trozos"}`}</h3>
+    <div
+      className="vmodal-back"
+      style={props.hidden ? { display: "none" } : undefined}
+      onPointerDown={(e) => e.target === e.currentTarget && (running ? props.onHide() : props.onClose())}
+    >
+      <div className="vmodal" role="dialog" aria-label={t("Guardar")}>
+        <h3>{props.segs.length === 1 && props.segs[0].id === 0 ? t("Guardar el video") : `Guardar ${n} ${n === 1 ? "trozo" : "trozos"}`}</h3>
         <div className="vformats editor-seg">
           <button type="button" className={effective === "x" ? "on" : ""} disabled={running} onClick={() => setMode("x")}>
-            Video MP4
+            {t("Video MP4")}
           </button>
-          <button type="button" className={effective === "copy" ? "on" : ""} disabled={running || encode} title={encode ? "Con efectos o velocidad hay que recodificar" : "Sin recodificar"} onClick={() => setMode("copy")}>
-            Rápido
+          <button type="button" className={effective === "copy" ? "on" : ""} disabled={running || encode} title={encode ? t("Con efectos o velocidad hay que recodificar") : t("Sin recodificar")} onClick={() => setMode("copy")}>
+            {t("Rápido")}
           </button>
           <button type="button" className={effective === "gif" ? "on" : ""} disabled={running} onClick={() => setMode("gif")}>
             GIF
           </button>
-          <button type="button" className={effective === "audio" ? "on" : ""} disabled={running || !audioIn} title={audioIn ? "Solo el sonido, en MP3" : "No hay audio que guardar"} onClick={() => setMode("audio")}>
-            Solo audio
+          <button type="button" className={effective === "audio" ? "on" : ""} disabled={running || !audioIn} title={audioIn ? t("Solo el sonido, en MP3") : t("No hay audio que guardar")} onClick={() => setMode("audio")}>
+            {t("Solo audio")}
           </button>
         </div>
         {effective === "x" && (
           <>
-            <p className="vmodal-label">¿Para dónde?</p>
+            <p className="vmodal-label">{t("¿Para dónde?")}</p>
             <div className="editor-places vdests">
               {DESTINATIONS.map((d) => (
                 <button key={d.id} type="button" className={d.id === dest.id ? "on" : ""} disabled={running} onClick={() => setDestId(d.id)}>
@@ -2072,55 +2122,61 @@ function ExportDialog(props: {
                     disabled={running}
                     onChange={(e) => setCustomMb(clamp(Number(e.target.value) || 1, 1, 2000))}
                   />{" "}
-                  MB {joined ? "en total" : "cada uno"}
+                  MB {joined ? t("en total") : t("cada uno")}
                 </>
               )}
             </p>
             <p className="hint vsummary">
               {out.w} × {out.h}
-              {targetMb && minRate != null ? ` · ≈ ${targetMb} MB ${joined || n === 1 ? "" : "cada uno"} · ${minRate} kbit/s` : ""}
-              {props.tools && props.tools.h264 !== "libx264" ? " · encoder de Windows (el peso es aproximado)" : ""}
-              {passes > 1 ? ` · ${passes} pasadas por trozo` : ""}
+              {targetMb && minRate != null ? ` · ≈ ${targetMb} MB ${joined || n === 1 ? "" : t("cada uno")} · ${minRate} kbit/s` : ""}
+              {props.tools && props.tools.h264 !== "libx264" ? t(" · encoder de Windows (el peso es aproximado)") : ""}
+              {passes > 1 ? " · " + t("{n} pasadas por trozo", { n: passes }) : ""}
             </p>
-            {minRate != null && minRate < 400 && <p className="hint warn">⚠ Con tan pocos bits se va a ver borroso: acorta, une menos trozos o sube el peso.</p>}
+            {minRate != null && minRate < 400 && <p className="hint warn">{t("⚠ Con tan pocos bits se va a ver borroso: acorta, une menos trozos o sube el peso.")}</p>}
             {tooLong > 0 && (
               <p className="hint warn">
-                ⚠ {joined ? `El video unido (${label(files[0])})` : tooLong === 1 ? "Un trozo" : `${tooLong} trozos`} dura demasiado para {targetMb} MB. Acórtalo o elige otro destino.
+                ⚠{" "}
+                {joined
+                  ? t("El video unido ({len}) dura demasiado para {mb} MB. Acórtalo o elige otro destino.", { len: label(files[0]), mb: targetMb ?? "" })
+                  : tn(tooLong, "Un trozo dura demasiado para {mb} MB. Acórtalo o elige otro destino.", "{n} trozos duran demasiado para {mb} MB. Acórtalo o elige otro destino.", { mb: targetMb ?? "" })}
               </p>
             )}
             {overLimit > 0 && (
               <p className="hint warn">
-                ⚠ {overLimit === 1 ? (joined ? "El video unido dura" : "Un trozo dura") : `${overLimit} trozos duran`} más de {label(dest.maxSeconds!)}: {dest.label} no lo acepta.
+                ⚠{" "}
+                {overLimit === 1
+                  ? t(joined ? "El video unido dura más de {max}: {dest} no lo acepta." : "Un trozo dura más de {max}: {dest} no lo acepta.", { max: label(dest.maxSeconds!), dest: dest.label })
+                  : t("{n} trozos duran más de {max}: {dest} no los acepta.", { n: overLimit, max: label(dest.maxSeconds!), dest: dest.label })}
               </p>
             )}
           </>
         )}
-        {effective === "copy" && <p className="hint">Sin recodificar ni perder calidad, en el formato original. El corte cae en el keyframe más cercano (puede partir un poco antes).</p>}
-        {effective === "gif" && <p className="hint">GIF animado de 15 fps, {out.w} × {out.h}, sin audio. Mejor para trozos cortos.</p>}
-        {effective === "audio" && <p className="hint">MP3 de buena calidad (VBR ~190 kbit/s), con el volumen, la velocidad y los fundidos que elegiste.</p>}
+        {effective === "copy" && <p className="hint">{t("Sin perder calidad. Puede partir un poco antes del corte.")}</p>}
+        {effective === "gif" && <p className="hint">{out.w} × {out.h}{t(", 15 fps, sin audio.")}</p>}
+        {effective === "audio" && <p className="hint">{t("MP3 de buena calidad.")}</p>}
         <label className="editor-pin">
           <input type="checkbox" checked={joined} disabled={running || effective === "gif" || n < 2} onChange={(e) => setJoin(e.target.checked)} />
-          unir los trozos en un solo archivo
+          {t("unir los trozos en un solo archivo")}
         </label>
         <div className="vdest">
           <span className="hint">
-            Destino: {props.dir ? <b title={props.dir}>{props.dir}</b> : "junto al original"}, como «{props.entry.name.replace(/\.[^.]+$/, "")} - {joined ? "unidos" : props.segs[0]?.name || "trozo 01"}…».
+            {t("Destino:")}{" "}{props.dir ? <b title={props.dir}>{props.dir}</b> : t("junto al original")}{t(", como «")}{props.entry.name.replace(/\.[^.]+$/, "")} - {joined ? t("unidos") : props.segs[0]?.name || t("trozo 01")}…».
           </span>
           <button
             type="button"
             className="editor-eyedrop"
             disabled={running}
             onClick={() =>
-              void open({ directory: true, multiple: false, title: "Guardar los trozos en…" }).then((picked) => {
+              void open({ directory: true, multiple: false, title: t("Guardar los trozos en…") }).then((picked) => {
                 if (typeof picked === "string") props.onDir(picked);
               })
             }
           >
-            Cambiar…
+            {t("Cambiar…")}
           </button>
           {props.dir && (
             <button type="button" className="editor-eyedrop" disabled={running} onClick={() => props.onDir(null)}>
-              Junto al original
+              {t("Junto al original")}
             </button>
           )}
         </div>
@@ -2130,18 +2186,18 @@ function ExportDialog(props: {
               <span style={{ width: `${Math.round(overall * 100)}%` }} />
             </div>
             <small>
-              Trozo {Math.min(progress.index + 1, n)} de {n} · {Math.round(overall * 100)} %
+              {t("Trozo {i} de {n} · {pct} %", { i: Math.min(progress.index + 1, n), n, pct: Math.round(overall * 100) })}
             </small>
           </div>
         )}
         {err && <p className="hint warn">{err}</p>}
         {done && (
           <div className="vdone">
-            <p className="hint">Listo: {done.length === 1 ? "1 archivo" : `${done.length} archivos`}.</p>
+            <p className="hint">{tn(done.length, "Listo: {n} archivo.", "Listo: {n} archivos.")}</p>
             <ul>
               {done.map((file) => (
                 <li key={file}>
-                  <button type="button" className="editor-eyedrop" title="Mostrar en el Explorador" onClick={() => void revealInExplorer(file)}>
+                  <button type="button" className="editor-eyedrop" title={t("Mostrar en el Explorador")} onClick={() => void revealInExplorer(file)}>
                     {file.split(/[\\/]/).pop()}
                   </button>
                 </li>
@@ -2151,17 +2207,22 @@ function ExportDialog(props: {
         )}
         <div className="vmodal-actions">
           {running ? (
-            <button type="button" className="btn-ghost" onClick={() => void videoCancel()}>
-              Detener
-            </button>
+            <>
+              <button type="button" className="btn-ghost" onClick={() => void videoCancel()}>
+                {t("Detener")}
+              </button>
+              <button type="button" className="btn-send" title={t("Sigue guardando; el avance queda en la esquina")} onClick={props.onHide}>
+                {t("Seguir editando")}
+              </button>
+            </>
           ) : (
             <>
               <button type="button" className="btn-ghost" onClick={props.onClose}>
-                {done ? "Cerrar" : "Cancelar"}
+                {done ? t("Cerrar") : t("Cancelar")}
               </button>
               <button type="button" className="btn-send" disabled={!props.tools || n === 0 || (effective === "x" && tooLong > 0)} onClick={() => void run()}>
                 <Upload size={15} aria-hidden />
-                {done ? "Guardar de nuevo" : "Guardar"}
+                {done ? t("Guardar de nuevo") : t("Guardar")}
               </button>
             </>
           )}

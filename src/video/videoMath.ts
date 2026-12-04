@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { ADJUST_ZERO, applyAdjust, type Adjust } from "../editor/editorAdjust";
 import type { VideoEdit, VideoProbe, VideoRect, VideoZone } from "../api";
 
@@ -175,13 +176,13 @@ export type Destination = {
 };
 
 export const DESTINATIONS: Destination[] = [
-  { id: "x", label: "X", hint: "1920 px, buena calidad. X sin Premium acepta hasta 2:20.", maxSide: 1920, targetMb: null, crf: 20, maxSeconds: X_LIMIT },
-  { id: "instagram", label: "Instagram", hint: "1920 px; para Reels conviene recortar en 9:16. Reels: hasta 3 min.", maxSide: 1920, targetMb: null, crf: 20, maxSeconds: 180 },
-  { id: "whatsapp", label: "WhatsApp", hint: "Hasta 15 MB por archivo, a 1280 px como máximo.", maxSide: 1280, targetMb: 15, crf: null },
-  { id: "correo", label: "Correo", hint: "Hasta 20 MB por archivo, para adjuntarlo.", maxSide: 1280, targetMb: 20, crf: null },
-  { id: "discord", label: "Discord", hint: "Hasta 9,5 MB por archivo (el límite sin Nitro es 10 MB).", maxSide: 1280, targetMb: 9.5, crf: null },
-  { id: "calidad", label: "Máxima calidad", hint: "Tamaño original, casi sin pérdida. Pesa más.", maxSide: null, targetMb: null, crf: 17 },
-  { id: "peso", label: "Peso exacto", hint: "Tú eliges cuántos MB pesa cada archivo.", maxSide: 1920, targetMb: 10, crf: null },
+  { id: "calidad", get label() { return t("Máxima calidad"); }, get hint() { return t("Tamaño original, casi sin pérdida. Pesa más."); }, maxSide: null, targetMb: null, crf: 17 },
+  { id: "peso", get label() { return t("Peso exacto"); }, get hint() { return t("Tú eliges cuántos MB pesa cada archivo."); }, maxSide: 1920, targetMb: 10, crf: null },
+  { id: "x", label: "X", get hint() { return t("1920 px, buena calidad. X sin Premium acepta hasta 2:20."); }, maxSide: 1920, targetMb: null, crf: 20, maxSeconds: X_LIMIT },
+  { id: "instagram", label: "Instagram", get hint() { return t("1920 px; para Reels conviene recortar en 9:16. Reels: hasta 3 min."); }, maxSide: 1920, targetMb: null, crf: 20, maxSeconds: 180 },
+  { id: "whatsapp", label: "WhatsApp", get hint() { return t("Hasta 15 MB por archivo, a 1280 px como máximo."); }, maxSide: 1280, targetMb: 15, crf: null },
+  { id: "correo", get label() { return t("Correo"); }, get hint() { return t("Hasta 20 MB por archivo, para adjuntarlo."); }, maxSide: 1280, targetMb: 20, crf: null },
+  { id: "discord", label: "Discord", get hint() { return t("Hasta 9,5 MB por archivo (el límite sin Nitro es 10 MB)."); }, maxSide: 1280, targetMb: 9.5, crf: null },
 ];
 
 /** kbit/s de video para que `seconds` pesen `mb` (misma fórmula que `target_video_k` en Rust). */

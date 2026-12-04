@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useRef, useState } from "react";
 import { CURVE_IDENTITY, curveLut, normalizePoints, type CurveChannel, type CurvePoint, type Curves, type Histogram } from "./editorCurves";
 
@@ -5,10 +6,10 @@ const SIZE = 256;
 const HIT = 12;
 
 const CHANNELS: { id: CurveChannel; label: string; tip: string; color: string }[] = [
-  { id: "m", label: "Todo", tip: "Curva de la luz de toda la foto", color: "#e8eaed" },
-  { id: "r", label: "R", tip: "Solo el canal rojo", color: "#ff5a52" },
-  { id: "g", label: "G", tip: "Solo el canal verde", color: "#4cd964" },
-  { id: "b", label: "B", tip: "Solo el canal azul", color: "#4da3ff" },
+  { id: "m", get label() { return t("Todo"); }, get tip() { return t("Curva de la luz de toda la foto"); }, color: "#e8eaed" },
+  { id: "r", label: "R", get tip() { return t("Solo el canal rojo"); }, color: "#ff5a52" },
+  { id: "g", label: "G", get tip() { return t("Solo el canal verde"); }, color: "#4cd964" },
+  { id: "b", label: "B", get tip() { return t("Solo el canal azul"); }, color: "#4da3ff" },
 ];
 
 /** Editor de curvas: clic para sumar un punto, arrastrar para moverlo, doble clic o clic derecho para quitarlo. */
@@ -90,7 +91,7 @@ export function CurveEditor(props: {
 
   return (
     <div className="curve-editor">
-      <div className="editor-seg curve-channels" role="group" aria-label="Canal de la curva">
+      <div className="editor-seg curve-channels" role="group" aria-label={t("Canal de la curva")}>
         {CHANNELS.map((c) => {
           const touched = props.curves?.[c.id] && props.curves[c.id]!.some(([x, y]) => x !== y);
           return (
@@ -137,7 +138,7 @@ export function CurveEditor(props: {
           <circle key={i} cx={x} cy={SIZE - 1 - y} r={dragIdx === i ? 6 : 4.5} fill={ch.color} stroke="#111" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         ))}
       </svg>
-      <p className="hint">Clic suma un punto; arrástralo para mover. Doble clic o clic derecho lo quita.</p>
+      <p className="hint">{t("Clic suma un punto; arrástralo para mover. Doble clic o clic derecho lo quita.")}</p>
     </div>
   );
 }

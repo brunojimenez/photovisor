@@ -1,4 +1,21 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, type InvokeArgs } from "@tauri-apps/api/core";
+import { t } from "./i18n";
+import { tErr } from "./i18n/errors";
+
+/** Llama a Rust. Sus errores vienen en español: se entregan ya en el idioma de la interfaz. */
+function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
+  return tauriInvoke<T>(cmd, args).catch((error: unknown) => {
+    throw typeof error === "string" ? tErr(error) : error;
+  });
+}
+
+/** Rust nombra «Disco local (C:)» los discos sin etiqueta. */
+function localDrives(entries: Entry[]) {
+  return entries.map((e) => {
+    const drive = /^Disco local \((\w):\)$/.exec(e.name);
+    return drive ? { ...e, name: t("Disco local ({drive}:)", { drive: drive[1] }) } : e;
+  });
+}
 
 export type Entry = {
   name: string;
@@ -11,7 +28,11 @@ export type Entry = {
   media?: number;
   others?: number;
   hidden?: number;
+  /** Solo carpetas: hasta 4 fotos o videos de adentro para el mosaico (no viene si el ajuste está apagado). */
+  preview?: PreviewItem[];
 };
+
+export type PreviewItem = { path: string; kind: "image" | "video"; modifiedMs: number };
 
 export type FolderView = {
   path: string;
@@ -43,6 +64,12 @@ export type Config = {
   jpegQuality: number;
   webpQuality: number;
   avifQuality: number;
+  /** Mostrar hasta 4 fotos o videos dentro del ícono de cada carpeta. */
+  folderPreviews: boolean;
+  /** Tope de la caché de previews, en MB. Al abrir la app se borra lo usado hace más tiempo hasta quedar bajo él. */
+  cacheMaxMb: number;
+  /** "auto" = el idioma de Windows. */
+  language: "auto" | "es" | "en" | "pt";
 };
 
 export const COMPUTER = "__computer__";
@@ -55,6 +82,15 @@ export function saveConfig(config: Config) {
   return invoke<void>("save_config", { config });
 }
 
+/** Peso de la caché de previews (miniaturas, tiras y copias de video), en bytes. */
+export function cacheSize() {
+  return invoke<number>("cache_size");
+}
+
+export function cacheClear() {
+  return invoke<{ removed: number; freed: number; left: number }>("cache_clear");
+}
+
 export function openRoot(path: string) {
   return invoke<FolderView>("open_root", { path });
 }
@@ -64,11 +100,13 @@ export function listDir(path: string) {
 }
 
 export function goUp(path: string) {
-  return invoke<{ root: string; folder: FolderView | null; computer: boolean }>("go_up", { path });
+  return invoke<{ root: string; folder: FolderView | null; computer: boolean }>("go_up", { path }).then((up) =>
+    up.computer && up.folder ? { ...up, folder: { ...up.folder, entries: localDrives(up.folder.entries) } } : up,
+  );
 }
 
 export function listDrives() {
-  return invoke<Entry[]>("list_drives");
+  return invoke<Entry[]>("list_drives").then(localDrives);
 }
 
 export function quickAccess() {
@@ -94,6 +132,11 @@ export function openExternal(path: string) {
 
 export function openRepo() {
   return invoke<void>("open_repo");
+}
+
+/** Página personal del autor (http://brunojimenez.cl). */
+export function openAuthor() {
+  return invoke<void>("open_author");
 }
 
 export function openInStudio(path: string) {
@@ -315,6 +358,11 @@ export function stripGps(paths: string[]) {
 /** Grupos de fotos duplicadas o muy parecidas de una carpeta. `maxDist` 0-16: más alto = más permisivo. */
 export function findSimilar(folder: string, maxDist?: number) {
   return invoke<string[][]>("find_similar", { folder, maxDist });
+}
+
+/** Detiene la búsqueda de parecidas en curso: su `findSimilar` falla con "cancelado". */
+export function cancelSimilar() {
+  return invoke<void>("cancel_similar");
 }
 
 /** Fotos que se pueden marcar en lote en una carpeta (sin GIF ni video). */
