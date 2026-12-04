@@ -1,0 +1,21 @@
+<!-- Windows Sandbox para probar el instalador (docs/PRUEBA-SANDBOX.md).
+     Las rutas son las de este clon: si el repo está en otra carpeta, cámbialas. -->
+<Configuration>
+  <Networking>Enable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\workspace\personal\photovisor\dist-release</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\dist-release</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\workspace\personal\photovisor\docs\muestras</HostFolder>
+      <SandboxFolder>C:\muestras-origen</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <!-- copia las muestras al Escritorio: así lo que guarde PhotoVisor no toca el repo -->
+  <LogonCommand>
+    <Command>cmd /c xcopy C:\muestras-origen C:\Users\WDAGUtilityAccount\Desktop\muestras /E /I /Y</Command>
+  </LogonCommand>
+</Configuration>
