@@ -1,3 +1,4 @@
+import { checkFfmpeg } from "../ffmpegStatus";
 import { N_, t, tn } from "../i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -40,7 +41,6 @@ import {
   videoProbe,
   videoStrip,
   videoSuggest,
-  videoTools,
   type Entry,
   type VideoEdit,
   type VideoMode,
@@ -304,9 +304,11 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
   // ---------- carga ----------
   useEffect(() => {
     let live = true;
-    videoTools()
-      .then((t) => live && setTools(t))
-      .catch((e) => live && setToolsErr(String(e)));
+    void checkFfmpeg().then((ff) => {
+      if (!live) return;
+      if (ff.kind === "ok") setTools(ff.tools);
+      else if (ff.kind === "missing") setToolsErr(t("Falta FFmpeg: no se puede guardar el video, estabilizar ni recortar. Revisa Configuración → Acerca de."));
+    });
     previewTried.current = false;
     setPreviewName(null);
     setNeedsPreview(false);
@@ -1042,7 +1044,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
               <button
                 type="button"
                 className="btn-send neon-ring"
-                title={t("Guardar como archivos nuevos · Ctrl+S")}
+                title={tools ? t("Guardar como archivos nuevos · Ctrl+S") : t("Requiere FFmpeg")}
                 disabled={!tools || exportSegs.length === 0}
                 onClick={() => {
                   setSaveDir(null);
@@ -1051,19 +1053,19 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                 }}
               >
                 <GlyphIcon name="save" size={16} />
-                {ui.segs.length > 1 ? `Guardar ${ui.segs.length} trozos` : ui.segs.length === 1 ? t("Guardar trozo") : t("Guardar")}
+                {ui.segs.length > 1 ? t("Guardar {n} trozos", { n: ui.segs.length }) : ui.segs.length === 1 ? t("Guardar trozo") : t("Guardar")}
               </button>
               <button
                 type="button"
                 className="btn-ghost editor-ico-btn"
-                title={t("Guardar como… (elegir otra carpeta)")}
+                title={tools ? t("Guardar como… (elegir otra carpeta)") : t("Requiere FFmpeg")}
                 aria-label={t("Guardar como")}
                 disabled={!tools || exportSegs.length === 0}
                 onClick={() => void saveAs()}
               >
                 <GlyphIcon name="savecopy" size={18} />
               </button>
-              <button type="button" className="btn-ghost editor-ico-btn" title={t("Guardar este cuadro como foto")} aria-label={t("Guardar fotograma")} disabled={!tools} onClick={() => void saveFrame()}>
+              <button type="button" className="btn-ghost editor-ico-btn" title={tools ? t("Guardar este cuadro como foto") : t("Requiere FFmpeg")} aria-label={t("Guardar fotograma")} disabled={!tools} onClick={() => void saveFrame()}>
                 <Camera size={18} aria-hidden />
               </button>
             </div>
@@ -1232,6 +1234,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                 </div>
               </Card>
               <Card title={t("Recorte")}>
+                <fieldset className="vff-gate" disabled={!tools} title={tools ? undefined : t("Requiere FFmpeg")}>
                 <div className="editor-places">
                   <button type="button" className={!ui.crop ? "on" : ""} onClick={() => change((u) => ({ ...u, crop: null }))}>
                     {t("Sin recorte")}
@@ -1255,6 +1258,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                     ? t("Arrastra el marco o sus esquinas. Queda en {w} × {h}.", { w: frame.w, h: frame.h })
                     : t("Elige una proporción para recortar.")}
                 </p>
+                </fieldset>
               </Card>
             </>
           )}
@@ -1524,6 +1528,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                 )}
               </Card>
               <Card title={t("Estabilizar")}>
+                <fieldset className="vff-gate" disabled={!tools?.vidstab} title={!tools ? t("Requiere FFmpeg") : !tools.vidstab ? t("Requiere FFmpeg con vid.stab (versión GPL)") : undefined}>
                 <SliderRow
                   icon="power"
                   label={t("Suavizar")}
@@ -1540,6 +1545,7 @@ export function VideoEditor(props: { entry: Entry; onClose: () => void; onOpenPh
                     ? t("Se ve al guardar, que tarda casi el doble.")
                     : t("Para videos grabados a mano. Sin vista previa.")}
                 </p>
+                </fieldset>
               </Card>
               <Card title={t("Fundidos")}>
                 <SliderRow icon="brightness" label={t("Entrada")} value={Math.round(ui.fadeIn * 10)} min={0} max={30} def={0} fmt={(n) => `${(n / 10).toFixed(1)} s`} onChange={(n) => change((u) => ({ ...u, fadeIn: n / 10 }), "fadeIn")} />

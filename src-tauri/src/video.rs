@@ -1,7 +1,8 @@
 //! Video: cortar trozos y aplicarles efectos con FFmpeg.
 //!
-//! FFmpeg no viene dentro de PhotoVisor (la build completa pesa cientos de MB y es GPL). Se busca,
-//! en este orden, en `PHOTOVISOR_FFMPEG`, junto al ejecutable y en el PATH. `ffprobe` se busca al lado.
+//! FFmpeg viaja con el instalador como sidecar de Tauri (`bundle.externalBin`): queda junto al ejecutable.
+//! Se busca, en este orden, en `PHOTOVISOR_FFMPEG` (para probar otra versión), junto al ejecutable y en el PATH.
+//! `ffprobe` se busca al lado. `scripts/ffmpeg-sidecar.ps1` deja los binarios en `src-tauri/binaries/`.
 //!
 //! Formatos de exportación:
 //! - `copy`: sin recodificar. Instantáneo y sin pérdida, pero el corte cae en el keyframe más cercano.
@@ -37,6 +38,36 @@ pub struct Tools {
     pub version: String,
     /// Encoder H.264 del modo `x`: `libx264` si está, si no el de Windows (`h264_mf`).
     pub h264: String,
+    /// Build GPL (`--enable-gpl`): trae x264 y vid.stab, y obliga a ofrecer su código fuente.
+    pub gpl: bool,
+    /// Estabilizar necesita vid.stab (`--enable-libvidstab`).
+    pub vidstab: bool,
+    /// El FFmpeg que viene con PhotoVisor (junto al ejecutable) y no uno del sistema.
+    pub bundled: bool,
+}
+
+/// Lo que dice `ffmpeg -version`: la versión corta («9.0.2-full_build-www.gyan.dev») y con qué se compiló.
+#[derive(Debug, PartialEq)]
+pub struct BuildInfo {
+    pub version: String,
+    pub gpl: bool,
+    pub vidstab: bool,
+}
+
+pub fn build_info(version_out: &str) -> BuildInfo {
+    let first = version_out.lines().next().unwrap_or("");
+    let version = first
+        .strip_prefix("ffmpeg version ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or(first.trim())
+        .to_string();
+    let config = version_out.lines().find(|line| line.trim_start().starts_with("configuration:")).unwrap_or("");
+    let has = |flag: &str| config.split_whitespace().any(|word| word == flag);
+    BuildInfo {
+        version,
+        gpl: has("--enable-gpl"),
+        vidstab: has("--enable-libvidstab"),
+    }
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -413,19 +444,31 @@ pub fn pick_h264(encoders: &str) -> Option<&'static str> {
 }
 
 pub fn tools() -> Result<Tools, String> {
-    let ffmpeg = locate_ffmpeg()
-        .ok_or("No encuentro FFmpeg. Instálalo con «winget install Gyan.FFmpeg.Essentials» o deja ffmpeg.exe junto a PhotoVisor.")?;
-    let ffprobe = locate_ffprobe(&ffmpeg).ok_or("Encontré FFmpeg pero no ffprobe.exe, que viene con él.")?;
-    let version = hidden(&ffmpeg).args(["-hide_banner", "-version"]).output().map_err(|e| e.to_string())?;
-    let version = String::from_utf8_lossy(&version.stdout).lines().next().unwrap_or("").to_string();
+    let ffmpeg = locate_ffmpeg().ok_or("falta FFmpeg")?;
+    let ffprobe = locate_ffprobe(&ffmpeg).ok_or("falta ffprobe")?;
+    let out = hidden(&ffmpeg)
+        .args(["-hide_banner", "-version"])
+        .output()
+        .map_err(|e| format!("FFmpeg no responde: {e}"))?;
+    if !out.status.success() {
+        return Err("FFmpeg no responde".to_string());
+    }
+    let info = build_info(&String::from_utf8_lossy(&out.stdout));
+    let bundled = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .is_some_and(|dir| ffmpeg.parent() == Some(dir.as_path()));
     let encoders = hidden(&ffmpeg).args(["-hide_banner", "-encoders"]).output().map_err(|e| e.to_string())?;
     let h264 = pick_h264(&String::from_utf8_lossy(&encoders.stdout))
         .ok_or("Este FFmpeg no trae un encoder H.264 (libx264 ni h264_mf).")?;
     Ok(Tools {
         ffmpeg: ffmpeg.to_string_lossy().to_string(),
         ffprobe: ffprobe.to_string_lossy().to_string(),
-        version,
+        version: info.version,
         h264: h264.to_string(),
+        gpl: info.gpl,
+        vidstab: info.vidstab,
+        bundled,
     })
 }
 
@@ -1488,6 +1531,22 @@ pub fn make_preview(tools: &Tools, input: &Path, mtime: u64, dir: &Path, on_prog
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lee_version_y_licencia_de_ffmpeg() {
+        let gpl = "ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+built with gcc 16.2.0
+configuration: --enable-gpl --enable-version3 --enable-libx264 --enable-libvidstab
+libavutil 60.1.100";
+        assert_eq!(
+            build_info(gpl),
+            BuildInfo { version: "9.0.2-full_build-www.gyan.dev".into(), gpl: true, vidstab: true }
+        );
+        let lgpl = "ffmpeg version 7.1 Copyright (c) 2000-2024
+configuration: --enable-shared --enable-libvpx";
+        assert_eq!(build_info(lgpl), BuildInfo { version: "7.1".into(), gpl: false, vidstab: false });
+        assert_eq!(build_info("").version, "");
+    }
 
     fn seg(start: f64, end: f64) -> Segment {
         Segment { start, end, name: None, speed: None }

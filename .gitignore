@@ -25,3 +25,9 @@ dist-ssr
 
 # Respaldos locales
 *.bak*
+
+# FFmpeg del instalador (scripts/ffmpeg-sidecar.ps1): pesa cientos de MB
+src-tauri/binaries/
+
+# Salida de scripts/empaquetar.ps1
+dist-release/

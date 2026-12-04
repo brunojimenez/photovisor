@@ -564,3 +564,6 @@
 .vjob.err { border-color: #e5484d88; }
 .vjob-bar { width: 80px; height: 4px; border-radius: 2px; background: #ffffff1a; overflow: hidden; }
 .vjob-bar span { display: block; height: 100%; background: #8ab4f8; transition: width 0.2s; }
+/* controles que necesitan FFmpeg: sin él quedan deshabilitados (fieldset disabled) */
+.vff-gate { border: 0; margin: 0; padding: 0; min-width: 0; }
+.vff-gate:disabled { opacity: 0.45; cursor: not-allowed; }

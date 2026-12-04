@@ -1,3 +1,5 @@
+mod applog;
+mod backup;
 mod cache;
 mod catalog;
 mod codec;
@@ -5,6 +7,7 @@ mod config;
 mod extras;
 mod files;
 mod thumbs;
+mod updater;
 mod video;
 mod watch;
 
@@ -113,6 +116,94 @@ async fn save_png(path: String, data_b64: String) -> Result<String, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Abre en el navegador el código fuente de FFmpeg (la GPL obliga a ofrecerlo). Solo acepta ffmpeg.org.
+#[tauri::command]
+fn open_ffmpeg_source(url: String) -> Result<(), String> {
+    if !url.starts_with("https://ffmpeg.org/") || url.contains(['"', ' ', '&', '|', '^']) {
+        return Err("enlace no permitido".to_string());
+    }
+    open_in_browser(&url)
+}
+
+/// Abre la carpeta con las licencias que trae el instalador (PhotoVisor y FFmpeg).
+#[tauri::command]
+fn open_licenses(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app.path().resource_dir().map_err(|e| e.to_string())?.join("licenses");
+    if !dir.is_dir() {
+        return Err("no encuentro la carpeta de licencias".to_string());
+    }
+    Command::new("explorer")
+        .arg(&dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// La interfaz anota aquí los errores que muestra (y los que se le escapan).
+#[tauri::command]
+fn log_write(level: String, message: String) {
+    let level = if matches!(level.as_str(), "error" | "warn" | "info") { level } else { "error".to_string() };
+    applog::log(&level, &message.chars().take(2_000).collect::<String>());
+}
+
+/// Abre la carpeta del registro en el Explorador.
+#[tauri::command]
+fn open_log_dir() -> Result<(), String> {
+    let dir = applog::dir().ok_or("no hay registro")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    Command::new("explorer")
+        .arg(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Texto para pegar en un reporte: versión, Windows, FFmpeg y las últimas líneas del registro. El usuario lo ve antes de pegarlo.
+#[tauri::command]
+async fn diagnostics(app: tauri::AppHandle) -> String {
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::os::windows::process::CommandExt;
+        let windows = Command::new("cmd")
+            .args(["/C", "ver"])
+            .creation_flags(0x0800_0000)
+            .stdin(Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        let ffmpeg = match video::tools() {
+            Ok(t) => format!("{} ({}{}{})", t.version, if t.gpl { "GPL" } else { "LGPL" }, if t.vidstab { ", vid.stab" } else { "" }, if t.bundled { ", incluido" } else { ", del sistema" }),
+            Err(e) => format!("no disponible: {e}"),
+        };
+        format!(
+            "PhotoVisor {version}
+Windows: {windows}
+Arquitectura: {}
+FFmpeg: {ffmpeg}
+
+Últimas líneas del registro:
+{}",
+            std::env::consts::ARCH,
+            applog::tail(40)
+        )
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Abre la página personal del autor. También fija.
@@ -969,7 +1060,10 @@ fn parse_range(header: &str, size: u64) -> Option<(u64, u64)> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "updater")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // otra copia quiso abrirse (p. ej. «Editar en PhotoVisor» desde el estudio): se reusa esta ventana
@@ -986,8 +1080,16 @@ pub fn run() {
         })
         .manage(watch::FolderWatch::default())
         .setup(|app| {
+            let version = app.package_info().version.to_string();
+            if let Ok(logs) = app.path().app_log_dir() {
+                applog::init(logs, &version);
+            }
             let dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(&dir)?;
+            // el respaldo va antes de abrir el catálogo: así la copia nunca queda a medio escribir
+            if let Err(e) = backup::backup_catalog(&dir, &applog::stamp(now_secs())) {
+                applog::log("error", &format!("respaldo del catálogo: {e}"));
+            }
             app.manage(Catalog::open(&dir.join("catalog.db"))?);
             let config = config::load(app.handle());
             files::set_folder_previews(config.folder_previews);
@@ -1027,6 +1129,14 @@ pub fn run() {
             batch_images,
             save_marked,
             save_png,
+            log_write,
+            updater::updates_supported,
+            updater::update_check,
+            updater::update_install,
+            open_log_dir,
+            diagnostics,
+            open_ffmpeg_source,
+            open_licenses,
             suggest_tilt,
             catalog_folder,
             catalog_set,

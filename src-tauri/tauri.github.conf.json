@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PEGAR_AQUI_LA_CLAVE_PUBLICA_DE_photovisor.key.pub",
+      "endpoints": ["https://github.com/brunojimenez/photovisor/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

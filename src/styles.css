@@ -1140,3 +1140,16 @@ img, video { display: block; }
 .about-by { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .link-btn { border: 0; padding: 0; background: none; color: var(--accent-soft, #f0abfc); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .link-btn:hover { color: #fff; }
+
+/* FFmpeg en Configuración → Acerca de */
+.about-ffmpeg { width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.about-ffmpeg-head { display: flex; align-items: center; gap: 8px; }
+.about-spacer { flex: 1; }
+.ff-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ff-dot.ok { background: #34c759; }
+.ff-dot.missing { background: var(--danger); }
+.about-ffmpeg-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 12px; }
+.about-ffmpeg-facts dt { color: var(--muted); }
+.about-ffmpeg-facts dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about-path { color: var(--muted); }
+.about-ffmpeg .about-acts { justify-content: flex-start; }

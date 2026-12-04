@@ -1,3 +1,5 @@
+import { FfmpegCard, FfmpegMissingDialog } from "./FfmpegPanel";
+import { UpdateButton } from "./UpdateButton";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -51,6 +53,8 @@ import {
   type Entry,
   type FileInfo,
   type FolderView,
+  diagnostics,
+  openLogDir,
 } from "./api";
 import {
   bytesToBase64,
@@ -2135,19 +2139,37 @@ export default function App() {
                     <div className="about-cards">
                       <div>
                         <strong>{t("Privado")}</strong>
-                        <span>{t("Tus fotos se quedan en este equipo. Los ajustes y el catálogo se guardan solo aquí.")}</span>
+                        <span>{t("PhotoVisor no envía datos: tus fotos, los ajustes y el catálogo se quedan en este equipo.")}</span>
                       </div>
                       <div>
                         <strong>{t("Créditos")}</strong>
-                        <span>{t("Hecho con Tauri y React. Íconos: Lucide (ISC). Emojis: Fluent Emoji Flat de Microsoft (MIT). Video con FFmpeg, que se instala aparte.")}</span>
+                        <span>{t("Hecho con Tauri y React. Íconos: Lucide (ISC). Emojis: Fluent Emoji Flat de Microsoft (MIT). Video con FFmpeg, incluido.")}</span>
                       </div>
                     </div>
+                    <FfmpegCard onError={setToast} />
                     <div className="about-acts">
                       <button type="button" className="text-btn" title={t("Abrir github.com/brunojimenez/photovisor en el navegador")} onClick={() => void openRepo().catch((error) => setToast(String(error)))}>
                         {t("Ver en GitHub")}
                       </button>
+                      <UpdateButton onMessage={setToast} />
                       <button type="button" className="text-btn" onClick={() => { setSettingsOpen(false); setKeysOpen(true); }}>
                         {t("Atajos de teclado")}
+                      </button>
+                      <button type="button" className="text-btn" title={t("Abre la carpeta con el registro de errores")} onClick={() => void openLogDir().catch((error) => setToast(String(error)))}>
+                        {t("Abrir registro")}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        title={t("Copia versión, Windows, FFmpeg y los últimos errores para pegarlos en un reporte")}
+                        onClick={() =>
+                          void diagnostics()
+                            .then((text) => navigator.clipboard.writeText(text))
+                            .then(() => setToast(t("Diagnóstico copiado")))
+                            .catch((error) => setToast(String(error)))
+                        }
+                      >
+                        {t("Copiar diagnóstico")}
                       </button>
                     </div>
                   </div>
@@ -2262,6 +2284,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <FfmpegMissingDialog />
       {dupes && dupes[dupIdx] && (
         <div className="scrim">
           <div className="dialog dupes" role="dialog" aria-modal="true">

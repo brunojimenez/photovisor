@@ -5,8 +5,37 @@ import { tErr } from "./i18n/errors";
 /** Llama a Rust. Sus errores vienen en español: se entregan ya en el idioma de la interfaz. */
 function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
   return tauriInvoke<T>(cmd, args).catch((error: unknown) => {
+    // «cancelado» es el usuario cancelando, no un error
+    if (error !== "cancelado" && cmd !== "log_write") logError(`${cmd}: ${String(error)}`);
     throw typeof error === "string" ? tErr(error) : error;
   });
+}
+
+/** Anota un error en el registro de la app (Configuración → Acerca de → Abrir registro). Nunca falla. */
+export function logError(message: string) {
+  void tauriInvoke("log_write", { level: "error", message }).catch(() => undefined);
+}
+
+/** false en la build de Microsoft Store: ahí actualiza la Store. */
+export function updatesSupported() {
+  return invoke<boolean>("updates_supported");
+}
+
+export function updateCheck() {
+  return invoke<{ version: string; notes: string } | null>("update_check");
+}
+
+/** Descarga, instala y reinicia PhotoVisor. */
+export function updateInstall() {
+  return invoke<void>("update_install");
+}
+
+export function openLogDir() {
+  return invoke<void>("open_log_dir");
+}
+
+export function diagnostics() {
+  return invoke<string>("diagnostics");
 }
 
 /** Rust nombra «Disco local (C:)» los discos sin etiqueta. */
@@ -182,7 +211,18 @@ export function thumbnail(path: string, maxEdge: number, kind: "fast" | "sharp")
   return invoke<string>("thumbnail", { path, maxEdge, kind });
 }
 
-export type VideoTools = { ffmpeg: string; ffprobe: string; version: string; h264: string };
+export type VideoTools = {
+  ffmpeg: string;
+  ffprobe: string;
+  version: string;
+  h264: string;
+  /** Build GPL: trae x264 y vid.stab y obliga a ofrecer su código fuente. */
+  gpl: boolean;
+  /** Estabilizar necesita vid.stab. */
+  vidstab: boolean;
+  /** Es el FFmpeg que viene con PhotoVisor y no uno del sistema. */
+  bundled: boolean;
+};
 export type VideoProbe = {
   duration: number;
   width: number;
@@ -372,6 +412,14 @@ export function batchImages(folder: string, recursive: boolean) {
 
 /** Guarda una foto con marca en la subcarpeta «con-marca» junto al original. */
 /** Guarda un PNG en la ruta elegida con el diálogo de guardar (el logo del diseñador). */
+export function openFfmpegSource(url: string) {
+  return invoke<void>("open_ffmpeg_source", { url });
+}
+
+export function openLicenses() {
+  return invoke<void>("open_licenses");
+}
+
 export function savePng(path: string, dataB64: string) {
   return invoke<string>("save_png", { path, dataB64 });
 }

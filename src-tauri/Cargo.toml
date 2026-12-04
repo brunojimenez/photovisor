@@ -1,6 +1,6 @@
 [package]
 name = "photovisor"
-version = "0.4.1"
+version = "1.0.0"
 description = "PhotoVisor"
 edition = "2024"
 
@@ -39,6 +39,7 @@ kamadak-exif = "0.6"
 fast_image_resize = { version = "6", features = ["image"] }
 image_hasher = "3"
 webp = { version = "0.3", default-features = false }
+tauri-plugin-updater = { version = "2", optional = true }
 
 [profile.release]
 codegen-units = 1
@@ -46,3 +47,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[features]
+# Actualizador propio (GitHub Releases). La build de Microsoft Store va sin él: la Store no deja cambiar
+# el instalador después de enviarlo. Ver docs/PUBLICAR.md.
+updater = ["dep:tauri-plugin-updater"]
